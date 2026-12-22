@@ -34,7 +34,7 @@ export function frameOf(site, axis) {
 // a ranked field: the hosts drawn up close (a bowshot and a half apart), the front as wide as the bigger host needs
 // How far a host can reach: the longest shot anything in it can make.
 export const armReach = (arm) => { const m = ARMS[arm]?.missile; return m ? (MISSILES[m]?.maxR || 0) : 0; };
-export const hostReach = (...lists) => Math.max(0, ...lists.flat().filter(Boolean).map((e) => armReach(Array.isArray(e) ? e[0] : e.arm)));
+export const hostReach = (...lists) => Math.max(0, ...lists.flat().filter((e) => e && (Array.isArray(e) ? e[1] : e.count ?? e.n ?? 1) > 0).map((e) => armReach(Array.isArray(e) ? e[0] : e.arm)));
 
 // A SMALL FIELD (ranked, and a live battle): the hosts close at once and nobody's orders lead off the field.
 //
@@ -98,8 +98,8 @@ export function sampler(map) {
 
 // ---------------------------------------------------------------- survey
 // What the ground between and around the two zones is. `coarse` = the fast version the site search uses.
-export function surveyField(map, site, axis, { coarse = false, sep = FIELD.sep } = {}) {
-  const F = frameOf(site, axis), s = sampler(map), half = sep / 2, zd = FIELD.zoneDepth, zw = FIELD.zoneWidth;
+export function surveyField(map, site, axis, { coarse = false, sep = FIELD.sep, zoneDepth = FIELD.zoneDepth, zoneWidth = FIELD.zoneWidth } = {}) {
+  const F = frameOf(site, axis), s = sampler(map), half = sep / 2, zd = zoneDepth, zw = zoneWidth;
   const st = coarse ? 2 : 1, inside = (p) => s.inside(p.x, p.y, 10);
   let out = 0;
   // mean height of a box in the frame (fwd a..b, lat c..d)
@@ -341,10 +341,14 @@ export function composeHost(pence, temper = "inspiring", rng = Math.random, era 
     let n = Math.round(pence * f * j / T.wage / T.step) * T.step;
     n = Math.max(T.step, Math.min(T.max, n)); out.push([arm, n]);
   }
-  // trim to the budget and the field's size, cheapest first
-  const order = () => out.slice().sort((a, b) => TROOPS[b[0]].wage * b[1] - TROOPS[a[0]].wage * a[1]);
-  let guard = 50;
-  while ((costOf(out) > pence * 1.03 || menOf(out) > HOST_MAX) && guard--) { const e = order()[0]; e[1] = Math.max(TROOPS[e[0]].step, e[1] - TROOPS[e[0]].step); }
+  // Always make progress, keeping one detachment of each type while that fits.
+  while (costOf(out) > pence || menOf(out) > HOST_MAX) {
+    const active = out.filter(([, n]) => n > 0)
+      .sort(([a, na], [b, nb]) => TROOPS[b].wage * nb - TROOPS[a].wage * na);
+    if (!active.length) break;
+    const group = active.find(([a, n]) => n > TROOPS[a].step) || active[0];
+    group[1] = Math.max(0, group[1] - TROOPS[group[0]].step);
+  }
   return out.filter(([, n]) => n > 0);
 }
 // arm counts → companies: foot up to 90 men, bows 60, horse 30 (a company is what one captain can hold together)

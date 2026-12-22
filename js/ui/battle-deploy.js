@@ -10,6 +10,7 @@
 import { ARMS, FORMATIONS } from "../sim/arms.js";
 import { zoneLocal, plantStakes, unplantStakes, deployPlace, deployMove, deployFormation, deployForms } from "../sim/battlefield.js";
 import { glyphSVG } from "./glyphs.js";
+import { MODERN } from "./battle-setup.js";
 import { canSee } from "../sim/vision.js";
 
 const FORMS = deployForms;
@@ -75,7 +76,36 @@ export function makeDeploy(w, B, deps) {
   bar.innerHTML = `<div class="db-k">Deployment</div><div class="db-t">Draw up ${cfg.sides[side].name} on your ground <span class="db-dim">(the lit ground is yours)</span></div>
     <div class="db-h">Drag a company to move it · pick one and click the ground to send it · <kbd>[</kbd> <kbd>]</kbd> turn it · the enemy is drawing up opposite</div>
     <button class="db-go on" data-advance>Sound the advance <kbd>Enter</kbd></button>`;
-  bar.querySelector("[data-advance]").onclick = advance;
+  const advanceBtn = bar.querySelector("[data-advance]");
+  advanceBtn.onclick = advance;
+  if (cfg.brief) bar.querySelector(".db-t").textContent = cfg.brief;
+  if (cfg.era === "ardennes") {
+    bar.querySelector(".db-t").textContent = "Deploy your troops inside the highlighted zone.";
+  }
+  const guide = deps.guide;
+  if (guide) {
+    bar.querySelector(".db-k").textContent = "First battle · Stane Ford";
+    bar.querySelector(".db-t").textContent = "Keep 12 enemies from holding your bank for 15 seconds. Relief arrives in three minutes.";
+    const order = document.createElement("button");
+    order.className = "db-go"; order.dataset.lesson = "";
+    advanceBtn.before(order);
+    order.onclick = () => {
+      if (picked !== guide.bows) pick(guide.bows);
+      else { guide.move(); deps.refreshVision(); render(); }
+    };
+  }
+  function lessonStep() {
+    if (!guide) return;
+    const clear = guide.visible(), selected = picked === guide.bows;
+    const order = bar.querySelector("[data-lesson]");
+    order.hidden = clear;
+    order.textContent = selected ? "Move to the rise" : "Select longbows";
+    bar.querySelector(".db-h").textContent = clear
+      ? "The bows can see the crossing. Leave the spears in front and sound the advance."
+      : selected ? "Drag the bows onto open ground or use the rise. Watch their sight line to the crossing."
+        : "The bows cannot see the crossing. Select them to find a firing position.";
+    advanceBtn.hidden = !clear;
+  }
   function render() {
     const us = mine();
     panel.innerHTML = `<h3>Your host <small>${us.reduce((s, u) => s + u.members.length, 0)} men · ${us.length} companies</small></h3>
@@ -91,6 +121,7 @@ export function makeDeploy(w, B, deps) {
     panel.querySelector("[data-face]")?.addEventListener("click", () => { const d = face0 - (picked.finalFacing ?? face0); turn(picked, d); });
     panel.querySelector("[data-stakes]")?.addEventListener("click", () => { if (R) { R.stakes(picked, !picked.stakes); picked.stakes = !picked.stakes; } else if (picked.stakes) unplantStakes(w, picked); else plantStakes(w, picked); render(); });
     panel.querySelector("[data-allface]").onclick = () => { for (const u of mine()) move(u, u.ax, u.ay, face0); render(); };
+    lessonStep();
     renderScouts();
   }
   function renderScouts() {
@@ -98,11 +129,12 @@ export function makeDeploy(w, B, deps) {
     for (const u of B.units[foeSide]) { if (!u.members.length) continue; if (deps.seen ? deps.seen(u) : canSee(deps.V, P, u.ax, u.ay)) seen.set(u.arm, (seen.get(u.arm) || 0) + u.members.length); else hidden++; }
     scouts.innerHTML = `<h3>What the scouts see</h3>${seen.size ? `<div class="sc-list">${[...seen].map(([a, n]) => `<span class="sc-f"><span class="gbadge t1">${glyphSVG(ARMS[a].glyph)}</span>${n} ${ARMS[a].name}</span>`).join("")}</div>` : `<p>Nothing yet — the enemy is out of sight.</p>`}
       ${hidden ? `<p class="sc-hid">${hidden} more ${hidden === 1 ? "company is" : "companies are"} beyond sight — behind the rise, in the trees, or too far to make out.</p>` : ""}
-      <p class="sc-t">${foeD.hidden ? "His temper: unknown. Watch how he stands." : `${cap(foeD.lord || "He")}: ${temperWord(foeD.temper)}.`}</p>`;
+      <p class="sc-t">${foeD.hidden ? "His temper: unknown. Watch how he stands." : `${cap(foeD.lord || "He")}: ${cfg.era === "ardennes" ? MODERN[foeD.temper] || "unknown" : temperWord(foeD.temper)}.`}</p>`;
   }
   deps.refreshVision(); render();
   const scoutT = setInterval(renderScouts, 1500);
   function advance() {
+    if (guide && !guide.visible()) { lessonStep(); return; }
     if (R) { // a live field: you are ready; the trumpets wait for the other lord (or the deploy's time running out)
       if (R.isReady?.()) return; R.ready();
       const b = bar.querySelector("[data-advance]"); b.disabled = true; b.classList.remove("on"); b.innerHTML = `Ready · waiting for ${esc(R.foe || "your foe")}…`;

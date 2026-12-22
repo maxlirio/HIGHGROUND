@@ -26,8 +26,8 @@ const TRAIN = [
   ["ladders", "Ladders", 0, 60, "scaling ladders (the carpenters make more)"],
 ];
 
-const load = () => { try { return JSON.parse(localStorage.getItem("hg.siege") || "{}"); } catch { return {}; } };
-const save = (o) => { try { localStorage.setItem("hg.siege", JSON.stringify(o)); } catch { /* private mode */ } };
+const load = era => { try { return JSON.parse(localStorage.getItem("hg.siege." + era) || localStorage.getItem("hg.siege") || "{}"); } catch { return {}; } };
+const save = (o) => { try { localStorage.setItem("hg.siege." + o.era, JSON.stringify(o)); } catch { /* private mode */ } };
 const siteCache = new Map();
 export function siteFor(map, layout, api) {
   if (!siteCache.has(layout)) { let s = null; try { s = api?.castleSite?.(map, layout) || null; } catch { s = null; } if (s && layout !== "river") s = { ...s, facing: approachOf(map, s.x, s.y, layout) }; siteCache.set(layout, s || castleSite(map, layout)); } // (the gate and the camp on the most open approach; a river castle keeps its back to the river — castle.js castleSite — for its moat is led into it and its water gate opens on it)
@@ -40,7 +40,7 @@ export function chooseSiege(el, { map, banners, places, castleApi = null, era = 
     const WAR = eraOf(era), PACK = siegePack(era), FORCES = forcesOf(era);
     const { GARRISON_ROSTER, HOST_ROSTER, STEP } = PACK;
     // a host saved under another war is not this war's: it would be purged to nothing by the roster anyway
-    const saved0 = load(), saved = saved0.era === era ? saved0 : {};
+    const saved0 = load(era) || {}, saved = saved0.era === era ? saved0 : {};
     const st = {
       castle: LAYOUTS[saved.castle] ? saved.castle : "hill", side: saved.side === "defend" ? "defend" : "attack", force: saved.force || "strong",
       garrison: saved.garrison || clone(FORCES.strong.garrison), besiegers: saved.besiegers || clone(FORCES.strong.besiegers), train: saved.train || clone(FORCES.strong.train),
@@ -139,8 +139,11 @@ export function chooseSiege(el, { map, banners, places, castleApi = null, era = 
       drawMap(); renderRight(); validate();
     }
     el.querySelectorAll("[data-castle]").forEach((b) => b.onclick = () => { st.castle = b.dataset.castle; el.querySelector(".bs-maphint").textContent = "Reading the land for the site…"; setTimeout(refresh, 20); });
-    function build() {
+    function remember() {
       save({ era, castle: st.castle, side: st.side, force: st.force, garrison: st.garrison, besiegers: st.besiegers, train: st.train, season: st.season, provision: st.provision, relief: st.relief, lord: st.lord, weather: st.weather });
+    }
+    function build() {
+      remember();
       return siegeConfig({ castle: st.castle, site: siteFor(map, st.castle, castleApi), side: st.side, garrison: st.garrison, besiegers: st.besiegers, train: st.train, season: st.season, provision: st.provision, relief: st.relief, lord: st.lord, weather: st.weather === "random" ? rollSiegeWx(st.season) : st.weather, names, places, era });
     }
     el.querySelector("[data-go]").onclick = () => { if (!validate()) return; el.hidden = true; resolve(build()); };
@@ -150,6 +153,7 @@ export function chooseSiege(el, { map, banners, places, castleApi = null, era = 
       st.season = ss[Math.floor(R() * ss.length)]; st.provision = PROVISION[Math.floor(R() * PROVISION.length)].key; st.relief = R() < 0.4; st.weather = rollSiegeWx(st.season, R());
       el.hidden = true; resolve(build());
     };
+    el.querySelector("[data-mapsel]")?.addEventListener("change", remember);
     wireMapSelect(el);
     el.hidden = false;
     refresh();

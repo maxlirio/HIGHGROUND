@@ -1,5 +1,5 @@
 // The Player's Handbook — the bottom-left book button (F1 or ?): how to play, how a house grows, how battles are won,
-// the beasts, the Realm, and a few settings. Never pauses the game.
+// the beasts, Kingdoms, and a few settings. Never pauses the game.
 //
 // Every statement here was checked against the code it describes (2026-10). The tables of stages, buildings, recruits
 // and workshop recipes are generated from the game's own data (js/sim/townplan.js STAGES, js/sim/econ-data.js), so they
@@ -120,7 +120,7 @@ export const HANDBOOK = [
 <p>A family comes only when <b>all</b> of these hold:</p>
 <ul><li>at least <b>5 empty places</b> in your homes: a <b>Cruck House</b> holds 5 (6 with jettied timber framing), the keep 45;</li><li>more than <b>20 days of food</b> in store;</li><li>unrest under <b>35%</b>;</li><li>not besieged.</li></ul>
 <p>A new house starts <b>overfull</b>. About 200 settlers crowd the keep and a <b>settlers' camp</b> of tents for 90. The camp folds by 5 as each cottage goes up, so the first cottages only rehouse the settlers: it takes some <b>30 Cruck Houses</b> before the first family comes. The keep's panel counts them for you. When unrest rises above half, people start to <b>leave</b>.</p>` },
-    { h: "Days and seasons", html: `<p>Work is counted in <b>days</b> and <b>man-days</b>: one worker's ten-hour day. Time runs fast. In a single game <b>one real minute is 1.5 days</b>, so a long match is about one campaign season. In the Realm the year runs slower: a day takes 4 real minutes, and a year about a real day.</p>
+    { h: "Days and seasons", html: `<p>Work is counted in <b>days</b> and <b>man-days</b>: one worker's ten-hour day. Time runs fast. In a single game <b>one real minute is 1.5 days</b>, so a long match is about one campaign season.</p>
 <p>A game begins on <b>1 May</b>, in the hungry gap before harvest. The crops ripen from late July (peas) to mid-August (oats).</p>` },
     { h: "The fields' year", html: `<p>The land is grass: there are no fields until your men make them. Pick <b>Open Field</b> from <b>Build</b>, then press on the ground at one corner and drag to size it. The field lies square to your view, so turn the camera (Q/E) to angle it; its long side is the way the strips and furrows will run. The outline is green where the men can make it and red where they cannot (water, too steep, a building, a road, another field, too far from the town), with its size, the trees in it and the work it takes. Click inside it to lay it out. The men <b>clear</b> it first: woodmen fell every tree in it and the logs go to the store, then the stumps and bushes are grubbed out and the brush is cut. Then it is worked through its year:</p>
 <ol><li><b>Plough.</b> The first ploughing breaks the sod. An ox team turns it; by spade it is four times slower.</li><li><b>Sow.</b> The seed comes from the stores.</li><li><b>Weed</b> through the growing weeks.</li><li><b>Reap and bind</b> the ripe crop into stooks.</li><li><b>Cart</b> the stooks home.</li><li><b>Thresh</b> them into grain, keeping seed back for next year.</li></ol>
@@ -133,7 +133,7 @@ export const HANDBOOK = [
 <p>A <b>Collier's Clamp</b> burns 720 kg of timber down to 120 kg of <b>charcoal</b>, the fuel the smithy and the bloomery need.</p>` },
     { h: "Stone, ore and iron", html: `<p>A <b>Mining Camp</b> beside a quarry or ore-bed works it: quarry faces with sledges, adits with ore tubs, pits with baskets. A man cuts about 1.5 t of stone a day, but only 300 kg of ore.</p>
 <p>Ore becomes iron at a <b>Bloomery</b>: 6.7 kg of ore and 10 kg of charcoal make 1 kg of iron. The smithy turns iron into arms.</p>` },
-    { h: "Silver and gold veins: held and taken", html: `<p>Wages are paid in coin, and coin comes from the <b>veins</b>. In the Realm <b>every hold has its own silver vein</b>, at the foot of a crag 500–1000 m from its keep, and the house there <b>holds it from the start</b>: its flag flies on the pole by the mine mouth. The map's other veins (Blackfell, Cold Knowe…) are prizes, held by whoever holds them.</p>
+    { h: "Silver and gold veins: held and taken", html: `<p>Wages are paid in coin, and coin comes from the <b>veins</b>. The veins (Blackfell, Cold Knowe…) are prizes, held by whoever holds them.</p>
 <ul><li><b>Only the holder's men mine a vein.</b> "Mine silver", "Mine here" and the reeve all refuse another house's vein, and say whose it is. A Mining Camp goes up only at a vein you hold or that nobody holds — staking one at an unheld vein claims it.</li>
 <li><b>Taking one:</b> kill the men who work it, then stand your soldiers at it (within 40 m) with <b>none of the holder's men left alive there</b>. Your flag goes up over 10 seconds; if their men come back, or yours leave, it stops. Once it is up the vein is yours, and their mining camp there becomes yours with what is stored in it. Click a vein with soldiers selected: <b>Take the vein</b>.</li>
 <li><b>You can't take</b> a vein from a house under the newcomer's protection or the Keep's Peace, nor from anyone you are not at war with. Both houses hear of a taking in the chronicle, and the loser is sent a notice if they asked to be told of attacks.</li></ul>
@@ -178,7 +178,7 @@ export const HANDBOOK = [
   { id: "progression", title: "Progression", intro: "A vill does not grow anyhow: it grows on a plan, stage by stage, from hamlet to walled town — and on to a borough, a cathedral city and a ducal seat.", subs: [
     { h: "The keep", html: `<p>Every house begins with its <b>Keep &amp; Manor</b>. You never build one: it comes with the land. It is your first store (it takes everything), it houses the household, it sees far, and it raises Levy Spearmen, Spearmen, Longbowmen, Hobelars and Scouts.</p>
 <p>The <b>Church &amp; Infirmary</b> likewise comes with the land. Its infirmary heals the wounded.</p>
-<p>An old village may already stand around them with a smithy, a weaver and a mill. A new foundation, as in the Realm, begins with the keep alone.</p>` },
+<p>An old village may already stand around them with a smithy, a weaver and a mill. A new foundation begins with the keep alone.</p>` },
     { h: "The stages of a town", html: `<p>Each stage opens when the one before it has the buildings it needs, <i>finished</i>. The <b>Build</b> menu at the top shows your stage and what the next one still lacks.</p>${stageTable()}` },
     { h: "The great works: borough, city and ducal seat", html: `<p>A walled town is not the end. Past it lie three more stages, for a house that means to last: the <b>Chartered Borough</b>, the <b>Cathedral City</b> and the <b>Ducal Seat</b>. Their buildings are great works — months of masons' labour, hundreds of tonnes of stone and a chest of silver each — and every one of them changes how your house lives:</p>
 <ul><li><b>The castle grows with the house.</b> A <b>Motte &amp; Bailey</b> first (an earth mound and a timber tower, the Town stage). Later, with mortar learned, a <b>Shell Keep</b> is raised <i>on</i> that motte: click your motte with it chosen. The motte serves until the stone stands, then the shell keep takes its place. Last, with <i>Concentric Design</i> learned, a <b>Concentric Castle</b>: moat, two rings of walls, towers and a barbican. A castle makes your keep hold out longer once the enemy is at its gate (the best one you have counts), and its castle-guard cuts the fee of the men you keep at home.</li>
@@ -214,7 +214,7 @@ export const HANDBOOK = [
 <ul><li>Studies are kept at the <b>keep</b>: one at a time (the <i>Scriptorium</i> adds a second desk), and none while the keep is a ruin.</li>
 <li>The cost is paid <b>once, when a study starts</b>; abandon it and the cost comes back to the store.</li>
 <li>Time is in days at a desk, <b>halved while your town is besieged</b>.</li>
-<li>There is <b>no queue</b>: you can only start a study on a free desk. When a study is done its desk sits <b>idle</b> until you come back and choose the next one. In the Realm nothing new is studied while you are away.</li>
+<li>There is <b>no queue</b>: you can only start a study on a free desk. When a study is done its desk sits <b>idle</b> until you come back and choose the next one.</li>
 <li>Some studies need a stage, a building, or another study first. In a pitched battle or a siege there is no research.</li></ul>
 <p>Every study, from the game's own list (silver in pence, d):</p>${techTable()}` },
   ] },
@@ -316,15 +316,15 @@ export const HANDBOOK = [
 <p>Herds breed back, but a herd hunted to a single beast is gone for good.</p>` },
     { h: "Wolves, bears and dens", html: `<p><b>Wolves</b> run in packs. When a town keeps more than 30 sheep they take one now and then, more often in winter. In a hard winter, very rarely, they take a villager working alone far from the town.</p>
 <p>A <b>brown bear</b>, or a drake in its den, may charge men who come too close (“mauled”), at most once a day for each den.</p>
-<p>None of this troubles a house that is shielded or under the Keep's Peace in the Realm.</p>` },
+` },
     { h: "The white hart", html: `<p>Now and then a <b>white hart</b> is seen in the vale (“A white hart has been seen in the vale!”), and it stays only some days. Few hunters ever take one.</p>
 <p>The house that does is remembered for it, and its companies stand a little prouder.</p>` },
     { h: "The lake serpent", html: `<p>Where a map has a deep lake, something very large sometimes surfaces in it. The lake serpent is nobody's game. There is no Hunt order for it.</p>` },
-    { h: "Dragons", html: `<p>Dragons live in the campaign and in the Realm, never in a set battle or siege.</p>
+    { h: "Dragons", html: `<p>Dragons live in the campaign, never in a set battle or siege.</p>
 <p>A dragon sleeps most of the time. Every so often it ranges out to take game or sheep, or to burn a field.</p>
 <p>Shoot at it, or bring a strong armed party close to its lair, and you will wake it (“You have woken the dragon!”).</p>
 <p>In a fight it bites, terrifies the men near it, and breathes a cone of fire every half minute or so. Arrows do little while it is on the wing.</p>
-<p>In the Realm a dragon never harms the men or buildings of a shielded house or one under the Keep's Peace, though their fields are still fair game.</p>` },
+` },
     { h: "Claiming a dragon", html: `<p>Beaten down far enough, a dragon <b>yields</b>, cowed (“The dragon YIELDS — claim it, or finish it”). If men keep at it, it dies, for good.</p>
 <p>To <b>claim</b> it, your men must be close, your house must have done it the most harm, and you must not keep a dragon already. Then click it. Left unclaimed long enough, it goes home.</p>` },
     { h: "A dragon of your own", html: `<p>A claimed dragon is sullen. <b>Feed it meat</b>: about 60 kg a day, and when that runs out it takes live sheep. Its trust grows only while it is fed. It becomes <b>broken-in</b>, and in time <b>bonded</b>.</p>
@@ -333,36 +333,10 @@ export const HANDBOOK = [
   ] },
 
   // ======================================================================== 6
-  { id: "realm", title: "The Realm", intro: "The Realm is the family's always-on world: one vale, several houses, and it does not stop when you log off.", subs: [
-    { h: "Joining", html: `<p>Open <b>play.html</b> and choose <b>The Realm</b>.</p>
-<p><b>Create account</b> with a name (2–24 letters, digits or spaces), a password of at least 6 characters, and the <b>realm key</b>, a phrase whoever runs the realm gives the family. After that, <b>Sign in</b> with your name and password.</p>
-<p>Each account holds one house, on one of the realm's free holds.</p>` },
-    { h: "Founding your house", html: `<p>Choose your <b>arms</b> (your banner) and a <b>house name</b>, then <b>Found the house</b>. Arms another house already flies are marked as such.</p>
-<p>You begin at your hold with a keep, about 120 settlers, a small retinue (6 knights, 12 men-at-arms, 12 archers), a store, a town plan, a reeve to run the work, and enough grain to reach the first harvest.</p>` },
-    { h: "Newcomer's protection", html: `<p>A new house is <b>protected for 72 hours</b> of realm time. Nobody can attack you, and you can't attack anyone. The realm card shows how long is left.</p>
-<p><b>Ordering an attack ends it at once</b> (“You drew the sword: your protection has ended”).</p>` },
-    { h: "When you are away: the warden", html: `<p>Ten minutes after you go offline (a dropped connection doesn't count), a <b>warden</b> keeps your house:</p>
-<ul><li>your companies come home and meet a threat before the keep, or man the walls if outnumbered;</li>
-<li>while an enemy is within about 1 km of the hall, the villagers shelter in the keep, and go back to work when it leaves;</li>
-<li>the warden never attacks anyone.</li></ul>
-<p>The reeve keeps the fields and stores going as ever.</p>` },
-    { h: "The Keep's Peace", html: `<p>While you are away, and for <b>15 minutes</b> after you come back, your house is under the <b>Keep's Peace</b>:</p>
-<ul><li>the keep cannot fall (no sack, no storm, no starving out);</li><li>it cannot be battered below a quarter of its strength;</li><li>raiders cannot burn your buildings, though ripe fields can still burn.</li></ul>
-<p>Battles in the open still happen, and men still die.</p>
-<p>A house left alone for more than <b>14 days</b> loses the Peace and can be conquered.</p>` },
-    { h: "What counts as an attack", html: `<p>An attacking order counts against a house when it lands within <b>200 m</b> of that house's men or standing buildings. That includes:</p>
-<ul><li>attack, assault, burn, bombard, batter, escalade, mine;</li><li>volleys or loosing at will, skirmish, ambush;</li><li>setting your dragon's fire on it;</li><li>clicking straight on its men.</li></ul>
-<p>You will be told plainly if a house is protected, or if you are not at war with it.</p>` },
-    { h: "Being told of an attack", html: `<p>When you leave, you are asked <i>“Would you like to be notified if your men see an attack?”</i> Your answer holds for that absence only.</p>
-<p>If you said yes and nobody from your house is on, you get one alert for each attack, such as <i>“⚔ The house of … is under attack at … — the keep is under siege. Tap to take command.”</i></p>
-<p>A new alert comes only after ten minutes of quiet, or if things get worse: from a raid, to a siege, to the walls breached or the gate broken. A dragon raid on your lands sends an alert whether you are on or not.</p>` },
-    { h: "While you were away", html: `<p>Every house keeps its own <b>chronicle</b>.</p>
-<p>When you come back after a while, a summary waits, for example <i>“While you were away (9 hours): 23 of your men fell and they slew 41 of the enemy; raiders fired 2 fields; your keep was besieged and held (the Keep's Peace).”</i></p>
-<p>The lines below it are the chronicle. Click one to look at the place.</p>` },
-    { h: "If your house falls", html: `<p>A house falls when its <b>keep</b> falls. Its people scatter, its halls become ruins, and the conqueror takes the lord's chest.</p>
-<p>You will see what your house did (enemies slain, men lost, buildings raised) and the last lines of its chronicle. <i>That is part of the game:</i> choose <b>Start over</b> to begin again at a free hold with fresh protection, or <b>Look on the ruins</b>.</p>` },
-    { h: "Time in the Realm", html: `<p>The Realm never pauses. Battles and marches run in real time, but its year is slow: <b>a day passes in 4 real minutes</b>, an evening is about a month, and a year about a real day.</p>
-<p>When the server itself is down, the realm clock stops, and protection does not run out.</p>` },
+  { id: "kingdom", title: "Kingdoms", intro: "Join Ashby, Rookham or Blackfell from the main menu. Your stewards manage the cities.", subs: [
+    { h: "War council", html: "<p>Win field battles to take rival cities. Control all six to win. A raid takes supplies and weakens the enemy levy. Every third turn brings a counterattack. Hold the line or risk losing a city.</p>" },
+    { h: "Reinforcements", html: "<p>Every city raises troops and builds on its own. Each result advances two days. Towns also work for one day per hour away. Only a battle you fight can change the borders.</p>" },
+    { h: "Returning", html: "<p>Progress stays in this browser. Leaving before the verdict lets you restart the same mission from deployment. Return to the council after the verdict to receive new orders.</p>" }
   ] },
 ];
 
@@ -419,7 +393,7 @@ const ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
   <path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v15H5.5C4.7 19 4 19.7 4 20.5z"/><path d="M20 5.5c0-.8-.7-1.5-1.5-1.5H13v15h5.5c.8 0 1.5.7 1.5 1.5z"/><path d="M11 4c.6.8 1.4 1 2 0"/><path d="M6.5 8h2.5M6.5 11h2.5M15 8h2.5M15 11h2.5"/></svg>`;
 const LS_TAB = "hg-handbook-tab";
 
-export function makeHandbook({ realm = false, toast = () => {}, settings = null } = {}) {
+export function makeHandbook({ toast = () => {}, settings = null } = {}) {
   const style = document.createElement("style"); style.textContent = CSS; document.head.append(style);
   const button = document.createElement("button");
   button.id = "hbbtn"; button.type = "button"; button.title = "Handbook & settings (F1)";
@@ -429,9 +403,7 @@ export function makeHandbook({ realm = false, toast = () => {}, settings = null 
   panel.id = "handbook"; panel.hidden = true; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "Player's handbook and settings");
   document.body.append(button, panel);
 
-  // the Realm tab leads when you are in the realm; otherwise it sits before Settings
-  const tabs = HANDBOOK.map((t) => t.id).filter((id) => id !== "realm");
-  if (realm) tabs.unshift("realm"); else tabs.splice(tabs.length, 0, "realm");
+  const tabs = HANDBOOK.map(t => t.id);
   tabs.push("settings");
   const titleOf = (id) => id === "settings" ? "Settings" : HANDBOOK.find((t) => t.id === id)?.title || id;
   let tab = tabs[0];
@@ -450,7 +422,7 @@ export function makeHandbook({ realm = false, toast = () => {}, settings = null 
     body.setAttribute("aria-labelledby", "hbtab-" + tab);
     if (tab === "settings") { renderSettings(); body.scrollTop = 0; return; }
     const T = HANDBOOK.find((t) => t.id === tab);
-    const intro = tab === "realm" && !realm ? `<p class="hbintro">The Realm is the family's always-on world, reached from play.html. You are in a single game now; this is how the Realm works when you go there.</p>` : T.intro ? `<p class="hbintro">${T.intro}</p>` : "";
+    const intro = T.intro ? `<p class="hbintro">${T.intro}</p>` : "";
     body.innerHTML = intro + T.subs.map((s) => subHTML(s)).join("");
     body.scrollTop = 0;
   }

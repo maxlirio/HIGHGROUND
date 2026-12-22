@@ -1,0 +1,38 @@
+# HIGHGROUND
+
+[Play the public build](https://maxlirio.github.io/HIGHGROUND/play.html) · [Download launchers](https://maxlirio.github.io/HIGHGROUND/get/)
+
+Command an army from above, then press **Tab** to join the fight on the ground. Elevation, cover and the distance an order has to travel all matter. Open the handbook with **F1** or **?**.
+
+## Start here
+
+In **Hold the Ford**, select the longbows. Drag them to a spot where they can see the crossing or use **Move to the rise**. Keep the spears in front and sound the advance. Relief arrives in three minutes. You lose the crossing if twelve enemy soldiers hold your bank for fifteen seconds.
+
+In **Kingdoms**, choose Ashby, Rookham or Blackfell. You start with two cities. Capture all six to win.
+
+- The towns gather grain, recruit soldiers and build improvements automatically. Each battle advances two days. Each real hour advances one more day.
+- Attack to take a city or raid to seize grain and reduce enemy reserves. Every third turn you have to defend a city. Borders only change after a battle you play.
+- One war is saved in this browser on this site. Resume returns to deployment with the same armies. Starting another war replaces this save. The solo campaign needs no account.
+
+| War | Local play |
+| --- | --- |
+| The Vale | Hold the Ford, Kingdoms, Campaign, Pitched Battle, Siege |
+| The Riven Marches | Pitched Battle, Siege |
+| The Ardennes | Pitched Battle |
+
+Ranked uses a separate account and game server. GitHub Pages and the local preview offer the local modes. The former Realm menu and attack alerts have been retired. Old Realm links lead to Kingdoms. Existing server data is separate.
+
+## Run and test
+
+Use a complete checkout with the maps, models and vendored Three.js files. From its root, run `python3 -m http.server 8419 --bind 127.0.0.1` and open [the local menu](http://127.0.0.1:8419/play.html). Keep the same address and browser profile to return to a saved kingdom.
+
+With Node.js 24, run `npm test`. The simulation tests use the actual Vale map. They cover setup, field geometry, army budgets, terrain recovery, campaign saves, mission outcomes and the Ranked retry flow with a simulated server.
+
+## Release source and checks
+
+This update was prepared on 21 December 2026 against the public `gh-pages` snapshot `a7f3618184549e0ef530fb65c157e4cc1d6e3cd4`. The public `main` branch is an older development snapshot. For changes to this playable build, branch from `gh-pages` and target it for review. Carry the same fixes into any separate development repository before replacing the public tree from there.
+
+1. Run `npm test`. Commit the game changes and their matching assets on the review branch.
+2. Run `npm run stage` to export the committed files to a new `dist/HIGHGROUND` folder. Use `node scripts/stage.mjs path/to/new/folder` for another destination. The generated `release.json` records the source commit, tree and date. Uncommitted changes are excluded.
+3. The release check workflow runs the simulations, stages the tree, then opens the packaged game in Chrome. Check its screenshots and verify the tutorial, council, deployment panels and Ardennes after switching maps. To run the same browser checks locally, install `playwright-core@1.56.1` with `npm install --no-save --no-package-lock`, serve `dist` at `127.0.0.1:8419` and run `node tests/browser.mjs` with Chrome installed.
+4. Review the exact tested commit before publishing. The check workflow has read-only access and does not deploy. Game server changes and desktop launcher builds are separate.

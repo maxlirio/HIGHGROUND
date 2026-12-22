@@ -24,8 +24,8 @@ export async function api(path, body = {}) {
   try {
     const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ era: ERA, ...body, s: session() }), cache: "no-store" });
     const j = await r.json().catch(() => null);
-    return j || { ok: false, error: r.status === 404 || r.status === 405 ? "Ranked Battle is played through the realm: open the HIGHGROUND app (or the realm's address)." : "The realm did not answer" };
-  } catch { return { ok: false, error: "Can't reach the realm right now. Check your internet, or try again in a minute." } }
+    return j || { ok: false, error: r.status === 404 || r.status === 405 ? "Connect to the HIGHGROUND Ranked server to play." : "The Ranked server did not answer" };
+  } catch { return { ok: false, error: "Can't reach the Ranked server right now. Check your internet, or try again in a minute." } }
 }
 const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
@@ -34,7 +34,7 @@ const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.i
 export async function rankedConfig(el, { map, mapId, places }) {
   let match = null; try { match = JSON.parse(sessionStorage.getItem(MATCH_KEY) || "null"); } catch { /* none */ }
   if (match && match.map === mapId) { try { sessionStorage.removeItem(MATCH_KEY); } catch { /* ignore */ } return configOf(map, places, match); }
-  if (!session()) { el.innerHTML = `<div class="rk"><h2>Ranked Battle</h2><p>Ranked Battle keeps your standing on the realm's server: sign in to the realm first (your account plays ranked).</p><button data-home>Back</button></div>`; el.hidden = false; el.querySelector("[data-home]").onclick = () => { location.href = "./play.html"; }; return new Promise(() => {}); }
+  if (!session()) { el.innerHTML = `<div class="rk"><h2>Ranked Battle</h2><p>Sign in to your Ranked account to continue.</p><button data-home>Ranked account</button></div>`; el.hidden = false; el.querySelector("[data-home]").onclick = () => { location.href = "./play.html?account" + warQ(); }; return new Promise(() => {}); }
   return new Promise((resolve) => camp(el, async (m) => {
     if (m.map !== mapId) { try { sessionStorage.setItem(MATCH_KEY, JSON.stringify(m)); } catch { /* ignore */ } location.href = `./?mode=ranked&map=${encodeURIComponent(m.map)}${warQ()}`; return; }
     el.hidden = true; resolve(configOf(map, places, m));
@@ -267,13 +267,14 @@ function configOf(map, places, m) {
   // How much room the field needs. A medieval field is 260 m across and sits anywhere; a field of 1944 is a
   // kilometre across and has to be kept off the edge of the map, or half the host deploys outside it.
   const reach0 = hostReach(m.army || [], m.foe?.army || []);
-  const inset = Math.max(600, Math.round(smallField(0, 0, reach0).arena.r) + 120);
+  const geometry = smallField(RR.armyMen(m.army), RR.armyMen(m.foe.army), reach0);
+  const inset = Math.max(600, Math.round(geometry.arena.r) + 120);
   let best = null;
   for (let k = 0; k < 50; k++) { // a small field anywhere on the map that the hosts can stand on (randomBattle's survey, seeded)
     const site = { x: inset + R() * Math.max(200, size - 2 * inset), y: inset + R() * Math.max(200, size - 2 * inset) }, axis = R() * Math.PI * 2;
     const towns = (map.meta?.features || []).filter((f) => f.type === "town_site");
     if (towns.some((t) => Math.hypot(t.xy_m[0] - site.x, t.xy_m[1] - site.y) < 600)) continue;
-    const s = surveyField(map, site, axis, { coarse: true });
+    const s = surveyField(map, site, axis, { ...geometry.field, coarse: true });
     const v = -s.water.deepAcross * 4 - s.woods.mid * 2 - s.offMap * 0.1 - s.inWater[0] * 2 - s.inWater[1] * 2 + R() * 0.8;
     if (!best || v > best.v) best = { v, site, axis };
   }
@@ -293,7 +294,7 @@ function configOf(map, places, m) {
     windDir: ["back", "face", "across"][Math.floor(R() * 3)], names: [places.townName(0), lords[1]], places });
   cfg.sides.forEach((d, k) => { d.name = `the host of ${lords[k]}`; d.adj = undefined; d.lord = d.lordName = lords[k]; });
   cfg.ranked = { id: m.id, foe: m.foe, mine, foeL, odds }; cfg.name = `Ranked: against ${m.foe.name}`;
-  Object.assign(cfg, smallField(RR.armyMen(m.army), RR.armyMen(m.foe.army), hostReach(m.army, m.foe.army))); cfg.sides[1].hidden = false; // (a small field, the foe in plain view: no hunting him across the vale)
+  Object.assign(cfg, geometry); cfg.sides[1].hidden = false; // (a small field, the foe in plain view: no hunting him across the vale)
   return cfg;
 }
 
@@ -320,13 +321,23 @@ export function makeStyleWatch(cfg) {
 
 // ---------------------------------------------------------------- the reckoning: sent home, shown
 export async function reportResult(cfg, winnerTeam, playerTeam, style, spellsUsed = cfg.ranked?.used || null) {
+  if (cfg.ranked.sent || cfg.ranked.sending) return;
+  cfg.ranked.sending = true;
   const outcome = winnerTeam === playerTeam ? "win" : winnerTeam < 0 ? "draw" : "loss";
   const r = await api("/ranked/result", { id: cfg.ranked.id, outcome, style, spellsUsed });
-  const box = document.createElement("div"); box.className = "rk-result";
+  cfg.ranked.sending = false;
+  cfg.ranked.sent = !!r.ok;
+  const box = cfg.ranked.resultBox ||= document.createElement("div");
+  box.className = "rk-result";
   box.innerHTML = r.ok
     ? `<span><b>${outcome === "win" ? "Victory" : outcome === "draw" ? "A drawn field" : "Defeat"}</b> · rating ${r.me.rating} (${r.delta >= 0 ? "+" : ""}${r.delta}) · +${r.spoils} spoils (${r.me.spoils} in all)</span><button data-camp>To the camp</button>`
-    : `<span><b>${outcome === "win" ? "Victory" : outcome === "draw" ? "A drawn field" : "Defeat"}</b> · the result could not be sent home: ${esc(r.error)}</span><button data-camp>To the camp</button>`;
+    : `<span><b>${outcome === "win" ? "Victory" : outcome === "draw" ? "A drawn field" : "Defeat"}</b> · the result could not be sent home: ${esc(r.error)}</span><button data-retry>Retry result</button><button data-camp>To the camp</button>`;
   document.body.appendChild(box);
+  const retry = box.querySelector("[data-retry]");
+  if (retry) retry.onclick = () => {
+    retry.disabled = true;
+    return reportResult(cfg, winnerTeam, playerTeam, style, spellsUsed);
+  };
   box.querySelector("[data-camp]").onclick = () => { location.href = `./?mode=ranked${warQ()}`; };
   return r;
 }

@@ -158,7 +158,7 @@ export function makeCommandKeys({ w, PLAYER, selected, refreshSel, camera, toast
   let hintK = "", hintT = 0, tipShown = false, tipT = 0;
   const tipQ = [];
   function showTip(key, title, items, foot) {
-    if (params.has("shot") && !params.has("tips")) return;
+    if (params.has("intro") || params.has("mission") || (params.has("shot") && !params.has("tips"))) return;
     try { if (localStorage.getItem("hg-tip-" + key)) return; } catch { /* private window: show it anyway */ }
     if (!tip.hidden) { tipQ.push([key, title, items, foot]); return; } // (one at a time)
     try { localStorage.setItem("hg-tip-" + key, "1"); } catch { /* (as above) */ }
@@ -214,9 +214,13 @@ export function makeCommandKeys({ w, PLAYER, selected, refreshSel, camera, toast
     if ((hintT += dt) < 0.25) return; hintT = 0;
     const key = `${lordUp()}|${lordUI.active}|${lordUI.cursor}`;
     if (key !== hintK) { hintK = key; hint.innerHTML = hintHTML(); hint.hidden = !hint.innerHTML; }
-    if (!tipShown && w.time > 1.5 && !document.querySelector("#deploybar")) { tipShown = true; tipRTS(); }
+    if (!tipShown && !lordUI.active && w.time > 1.5 && !document.querySelector("#deploybar")) { tipShown = true; tipRTS(); }
   }
-  lordUI.onEnter = () => tipLord();
+  lordUI.onEnter = () => {
+    tipQ.length = 0;
+    clearTimeout(tipT); tip.hidden = true; tip.classList.remove("show");
+    tipShown = true;
+  };
   lordUI.groupOf = groupOf;
   return { frame, assign, recall, selectAll, formUp, followMe, rally, findLord, groups, groupOf, showTip, tipRTS, tipLord };
 }

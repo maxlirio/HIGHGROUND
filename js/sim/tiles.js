@@ -126,11 +126,22 @@ export async function assembleTiles(base, W, [ti0, tj0, ti1, tj1], fetcher = fet
   const nx = ti1 - ti0 + 1, ny = tj1 - tj0 + 1, res = nx * TILE_CELLS + 1;
   if (ny !== nx) throw new Error("assembleTiles: square extents only");
   const height = new Float32Array(res * res), water = new Float32Array(res * res), surface = new Uint8Array(res * res), canopy = new Uint8Array(res * res);
+  async function requiredTile(ti, tj) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const t = await fetchTile(base, W, ti, tj, fetcher);
+        const n = TILE_CELLS + 1, size = n * n;
+        if (t && t.ti === ti && t.tj === tj && t.n === n && t.height.length === size &&
+            [t.water, t.canopy, t.surface].every(a => !a || a.length === size)) return t;
+      } catch { /* retry a dropped connection or a damaged payload */ }
+    }
+    throw new Error("Missing or damaged terrain tile " + ti + "_" + tj);
+  }
   const jobs = []; for (let tj = tj0; tj <= tj1; tj++) for (let ti = ti0; ti <= ti1; ti++) jobs.push([ti, tj]);
   const tiles = [];
-  for (let q = 0; q < jobs.length; q += parallel) tiles.push(...await Promise.all(jobs.slice(q, q + parallel).map(([ti, tj]) => fetchTile(base, W, ti, tj, fetcher))));
+  for (let q = 0; q < jobs.length; q += parallel) tiles.push(...await Promise.all(jobs.slice(q, q + parallel).map(([ti, tj]) => requiredTile(ti, tj))));
   let hasW = false, hasS = false, hasC = false; const trees = [];
-  const order = tiles.map((t, q) => [t, q]).filter(([t]) => t).sort((a, b) => (a[0].hEnc === 0 ? 1 : 0) - (b[0].hEnc === 0 ? 1 : 0) || a[1] - b[1]);
+  const order = tiles.map((t, q) => [t, q]).sort((a, b) => (a[0].hEnc === 0 ? 1 : 0) - (b[0].hEnc === 0 ? 1 : 0) || a[1] - b[1]);
   for (const [t] of order) {
     const n = t.n, I0 = (t.ti - ti0) * TILE_CELLS, J0 = (t.tj - tj0) * TILE_CELLS;
     for (let j = 0; j < n; j++) {

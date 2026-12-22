@@ -17,6 +17,12 @@ import { glyphSVG } from "./glyphs.js";
 import { drawBanner } from "./heraldry.js";
 import { mapSelectHTML, wireMapSelect } from "./map-pick.js";
 
+export const MODERN = {
+  defensive: "digs in and covers the approach", aggressive: "presses forward with armour",
+  flanker: "sweeps around the flank", skirmish: "keeps your troops under fire",
+  ambusher: "conceals troops near the approach", shock: "leads with heavy armour",
+  inspiring: "steadies the infantry and holds a reserve",
+};
 const TEMPER_NOTE = {
   defensive: "takes the best ground and waits; plants stakes", aggressive: "comes straight at you with everything",
   flanker: "masses his horse on one wing to turn a flank", skirmish: "screens with bows and won't close till you're thinned",
@@ -47,36 +53,43 @@ const DEFAULT_HOSTS = {
   ardennes: [["riflemen", 120], ["smgsquad", 40], ["engineers", 20], ["mgteam", 15], ["mortar", 10], ["sniper", 5],
              ["atgun", 5], ["scoutcar", 5], ["halftrack", 5], ["tank", 6], ["heavytank", 2], ["fieldgun", 4]],
 };
-const defaultHost = (era) => (DEFAULT_HOSTS[era] || DEFAULT_HOSTS.vale).map((a) => a.slice());
+export const defaultHost = (era) => (DEFAULT_HOSTS[era] || DEFAULT_HOSTS.vale).map((a) => a.slice());
 const PX = 520;
 
-const load = () => { try { return JSON.parse(localStorage.getItem("hg.battle") || "{}"); } catch { return {}; } };
-const save = (o) => { try { localStorage.setItem("hg.battle", JSON.stringify(o)); } catch { /* private mode */ } };
+const load = (era) => { try { return JSON.parse(localStorage.getItem("hg.battle." + era) || localStorage.getItem("hg.battle") || "{}"); } catch { return {}; } };
+const save = (o) => { try { localStorage.setItem("hg.battle." + o.era, JSON.stringify(o)); } catch { /* private mode */ } };
 const siteCache = new Map();
 
 export function chooseBattle(el, { map, banners, places, preset = null, era = DEFAULT_ERA }) {
   return new Promise((resolve) => {
-    const saved = load();
+    const saved = load(era) || {};
     const st = {
       tab: preset?.scenario || saved.tab || "custom",
       site: saved.site || { x: 800, y: 1600 }, axis: saved.axis ?? Math.PI / 2,
       era: ERAS[era] ? era : DEFAULT_ERA,   // the war the menu opened this screen for; never chosen in here
 
-      budget: saved.budget || "battle", hosts: saved.hosts || {}, foe: saved.foe || null, foeAuto: saved.foeAuto ?? true,
+      budget: saved.budget || "battle", hosts: saved.hosts || {}, foe: saved.era === era ? saved.foe : null, foeAuto: saved.era !== era || saved.foeAuto !== false,
       temper: saved.temper || "unknown", weather: saved.weather || "clear", tod: saved.tod || "noon", windDir: saved.windDir || "across",
       side: {}, follow: saved.follow ?? false, foeSeed: Math.random(),
     };
     // The Vale's own battles — Crecy, Neville's Cross — are the Vale's. Any other war always opens on your own
     // field, whatever tab was last used in here. (`saved.tab` outlives a change of war.)
-    if (st.era !== DEFAULT_ERA) st.tab = "custom";
+    if (st.era !== DEFAULT_ERA || !Object.hasOwn(SCENARIOS, st.tab)) st.tab = "custom";
     // the host is kept per era, and purged of anything this era does not field
     const hostOfEra = (era) => {
       const ok = new Set(rosterOf(era));
-      const kept = (st.hosts[era] || []).filter(([a]) => ok.has(a));
+      const kept = (st.hosts[era] || []).filter(([a, n]) => ok.has(a) && Number.isInteger(n) && n > 0 && n <= TROOPS[a].max);
       return kept.length ? kept.map((a) => a.slice()) : defaultHost(era);
     };
+    st.hosts[st.era] = hostOfEra(st.era);
+    if (!Array.isArray(st.foe) || !st.foe.length || st.foe.some(([a, n]) => !rosterOf(st.era).includes(a) || !Number.isInteger(n) || n < 0 || n > TROOPS[a].max)) {
+      st.foe = null; st.foeAuto = true;
+    }
     Object.defineProperty(st, "host", { get: () => (st.hosts[st.era] ||= hostOfEra(st.era)), set: (v) => { st.hosts[st.era] = v; } });
-    const WAR = eraOf(st.era), VALE = st.era === DEFAULT_ERA;
+    const WAR = eraOf(st.era), VALE = st.era === DEFAULT_ERA, modern = st.era === "ardennes";
+    const notes = modern ? MODERN : TEMPER_NOTE;
+    const price = n => modern ? n + " pts" : money(n);
+    const weatherNotes = modern ? { rain: "Wet going and reduced visibility", fog: "Short sight lines and confused orders", wind: "High winds sweep the battlefield" } : {};
     const names = [places.townName(0), places.townName(1)];
     el.innerHTML = `<div class="bs-card">
       <div class="bs-head"><div><div class="lg-kicker">${WAR.name} · ${WAR.when} · a pitched battle</div><h2>Choose your field</h2></div>
@@ -96,26 +109,18 @@ export function chooseBattle(el, { map, banners, places, preset = null, era = DE
     base.getContext("2d").drawImage(valeMap(map, PX), 0, 0);
     const toC = w2c(map, PX), toW = c2w(map, PX), labels = mapLabels(map, st.era), S = sampler(map);
     const right = el.querySelector(".bs-right");
-    let cfg = null, survey = null;
+    let survey = null;
 
     // ---------------------------------------------------------------- the field
-    const margin = FIELD.sep / 2 + FIELD.zoneDepth / 2 + FIELD.edge + 10;
-    const clampSite = (p) => {
-      // keep every zone corner inside the Vale for this axis
-      for (let k = 0; k < 30; k++) {
-        const zs = zonesOf(p, st.axis), bad = zs.flatMap((z) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => zonePoint(z, a * z.d / 2, b * z.w / 2))).filter((c) => c.x < FIELD.edge || c.y < FIELD.edge || c.x > map.size - FIELD.edge || c.y > map.size - FIELD.edge);
-        if (!bad.length) break;
-        p = { x: p.x + (map.size / 2 - p.x) * 0.08, y: p.y + (map.size / 2 - p.y) * 0.08 };
-      }
-      return p;
-    };
+    let field = FIELD;
+    const clampSite = (p) => fitSite(map, p, st.axis, field);
     function current() {
       if (st.tab === "custom") return { site: st.site, axis: st.axis, sides: [0, 1], brooks: [], bridge: false };
       if (!siteCache.has(st.tab)) siteCache.set(st.tab, scenarioConfig(map, st.tab));
       const c = siteCache.get(st.tab); return { site: c.site, axis: c.axis, brooks: c.brooks, bridge: c.bridge };
     }
     function drawOver() {
-      const f = current(), zs = zonesOf(f.site, f.axis), me = st.tab === "custom" ? 0 : (st.side[st.tab] ?? SCENARIOS[st.tab].playerSide);
+      const f = current(), zs = zonesOf(f.site, f.axis, field), me = st.tab === "custom" ? 0 : (st.side[st.tab] ?? SCENARIOS[st.tab].playerSide);
       og.clearRect(0, 0, PX, PX);
       og.font = "italic 11px Georgia, serif"; og.textAlign = "center";
       for (const L of labels) { const [cx, cy] = toC(L.x, L.y); og.fillStyle = "rgba(20,16,10,.55)"; og.fillText(L.name, cx + 1, cy + 1); og.fillStyle = L.type === "town_site" ? "#f3e1b0" : "rgba(240,232,210,.8)"; og.fillText(L.name, cx, cy); }
@@ -132,14 +137,14 @@ export function chooseBattle(el, { map, banners, places, preset = null, era = DE
         const txt = st.tab === "custom" ? (mine ? "You" : "Enemy") : cap(SCENARIOS[st.tab].sides[k].adj); og.strokeText(txt, cx, cy + 4); og.fillText(txt, cx, cy + 4);
       });
       // the axis of advance
-      const a = F.at(-FIELD.sep / 2 + 120, 0), b = F.at(FIELD.sep / 2 - 120, 0), [ax, ay] = toC(a.x, a.y), [bx, by] = toC(b.x, b.y);
+      const a = F.at(-field.sep / 2 + 120, 0), b = F.at(field.sep / 2 - 120, 0), [ax, ay] = toC(a.x, a.y), [bx, by] = toC(b.x, b.y);
       og.strokeStyle = "rgba(255,240,200,.85)"; og.lineWidth = 1.5; og.setLineDash([3, 3]); og.beginPath(); og.moveTo(ax, ay); og.lineTo(bx, by); og.stroke(); og.setLineDash([]);
       const [sx, sy] = toC(f.site.x, f.site.y); og.fillStyle = "#ffd98a"; og.beginPath(); og.arc(sx, sy, 3, 0, 7); og.fill();
       el.querySelector(".bs-where").textContent = `${places.at(f.site.x, f.site.y).phrase.replace(/^at /, "")}`;
     }
     function readGround() {
       const f = current(), me = st.tab === "custom" ? 0 : (st.side[st.tab] ?? SCENARIOS[st.tab].playerSide);
-      survey = surveyField(map, f.site, f.axis);
+      survey = surveyField(map, f.site, f.axis, field);
       const foe = st.tab === "custom" ? "the enemy" : SCENARIOS[st.tab].sides[1 - me].name;
       const lines = describeField(survey, me, ["you", foe]);
       for (const b of f.brooks || []) lines.push({ icon: "stream", tone: "note", text: `${cap(b.name)} runs across the field ${b.fwd < 0 === (me === 0) ? "before your line" : "behind the enemy"} (${b.depth < 0.8 ? "waist-deep, steep-banked" : "deep and muddy"}).` });
@@ -149,7 +154,7 @@ export function chooseBattle(el, { map, banners, places, preset = null, era = DE
       const P = survey.profile, flip = me === 1, hs = P.map((p) => p.h), lo = Math.min(...hs) - 3, hi = Math.max(...hs) + 3;
       const X = (i) => (flip ? P.length - 1 - i : i) / (P.length - 1) * 520, Y = (h) => 84 - (h - lo) / Math.max(10, hi - lo) * 74;
       const zoneX = (f0, f1) => { const a = (f0 - P[0].f) / (P.at(-1).f - P[0].f) * 520, b = (f1 - P[0].f) / (P.at(-1).f - P[0].f) * 520; return flip ? [520 - b, 520 - a] : [a, b]; };
-      const z0 = zoneX(-FIELD.sep / 2 - FIELD.zoneDepth / 2, -FIELD.sep / 2 + FIELD.zoneDepth / 2), z1 = zoneX(FIELD.sep / 2 - FIELD.zoneDepth / 2, FIELD.sep / 2 + FIELD.zoneDepth / 2);
+      const z0 = zoneX(-field.sep / 2 - field.zoneDepth / 2, -field.sep / 2 + field.zoneDepth / 2), z1 = zoneX(field.sep / 2 - field.zoneDepth / 2, field.sep / 2 + field.zoneDepth / 2);
       const [mz, tz] = me === 0 ? [z0, z1] : [z1, z0];
       el.querySelector(".bs-prof").innerHTML = `<rect x="${mz[0]}" y="0" width="${mz[1] - mz[0]}" height="90" class="pz me"/><rect x="${tz[0]}" y="0" width="${tz[1] - tz[0]}" height="90" class="pz them"/>
         <path d="M0 90 ${P.map((p, i) => `L${X(i).toFixed(1)} ${Y(p.h).toFixed(1)}`).join(" ")} L520 90Z" class="pg"/>
@@ -206,36 +211,36 @@ export function chooseBattle(el, { map, banners, places, preset = null, era = DE
     }
     function renderCustom() {
       const B = BUDGETS.find((b) => b.key === st.budget) || BUDGETS[1];
-      const row = (list, arm, who) => { const T = TROOPS[arm], n = list.find((e) => e[0] === arm)?.[1] || 0; return `<div class="bs-tr${n ? "" : " zero"}" title="${T.note}"><span class="g">${glyphSVG(ARMS[arm].glyph)}</span><span class="nm">${ARMS[arm].name}<small>${T.wage}d</small></span>
-        <button data-${who}="${arm}" data-d="-1">−</button><input class="n" type="number" inputmode="numeric" min="0" max="${T.max}" value="${n}" data-set="${who}" data-arm="${arm}" aria-label="How many ${ARMS[arm].name}" title="Type how many, then Enter"><button data-${who}="${arm}" data-d="1">+</button><span class="c">${money(T.wage * n)}</span></div>`; };
+      const row = (list, arm, who) => { const T = TROOPS[arm], n = list.find((e) => e[0] === arm)?.[1] || 0; return `<div class="bs-tr${n ? "" : " zero"}" title="${T.note}"><span class="g">${glyphSVG(ARMS[arm].glyph)}</span><span class="nm">${ARMS[arm].name}<small>${T.wage}${modern ? " pts" : "d"}</small></span>
+        <button data-${who}="${arm}" data-d="-1">−</button><input class="n" type="number" inputmode="numeric" min="0" max="${T.max}" value="${n}" data-set="${who}" data-arm="${arm}" aria-label="How many ${ARMS[arm].name}" title="Type how many, then Enter"><button data-${who}="${arm}" data-d="1">+</button><span class="c">${price(T.wage * n)}</span></div>`; };
       const mine = st.host, cost = costOf(mine), men = menOf(mine), foe = foeHost(), fcost = costOf(foe), fmen = menOf(foe);
       const unknown = st.temper === "unknown" && st.foeAuto;
       right.innerHTML = `<div class="bs-custom">
-        <div class="bs-sub">The size of the day</div><div class="sp-row bs-budget">${BUDGETS.map((b) => `<button data-budget="${b.key}" class="${b.key === st.budget ? "on" : ""}"><b>${b.name}</b><small>${b.note}</small></button>`).join("")}</div>
-        <div class="bs-sub">Your host <span class="bs-pay ${cost > B.pence ? "over" : ""}">${money(cost)} of ${money(B.pence)} a day · ${men} men${men > HOST_MAX ? ` (at most ${HOST_MAX})` : ""}</span></div>
+        <div class="bs-sub">The size of the day</div><div class="sp-row bs-budget">${BUDGETS.map((b) => `<button data-budget="${b.key}" class="${b.key === st.budget ? "on" : ""}"><b>${b.name}</b><small>${modern ? price(b.pence) : b.note}</small></button>`).join("")}</div>
+        <div class="bs-sub">Your army <span class="bs-pay ${cost > B.pence ? "over" : ""}">${price(cost)} of ${price(B.pence)} · ${men} men${men > HOST_MAX ? ` (at most ${HOST_MAX})` : ""}</span></div>
         <div class="bs-roster">${rosterOf(st.era).map((a) => row(mine, a, "me")).join("")}</div>
-        <div class="bs-sub">The enemy lord</div>
-        <div class="sp-row sp-disp bs-temper"><button data-temper="unknown" class="${st.temper === "unknown" ? "on" : ""}"><b>Unknown</b><small>you'll learn his temper in the field</small></button>${Object.entries(DISPOSITIONS).map(([k, D]) => `<button data-temper="${k}" class="${k === st.temper ? "on" : ""}"><b>${D.name}</b><small>${TEMPER_NOTE[k] || ""}</small></button>`).join("")}</div>
-        <div class="bs-sub">His host <span class="bs-pay">${unknown ? "unknown until your scouts see it" : `${money(fcost)} a day · ${fmen} men`}</span> <label class="bs-inl"><input type="checkbox" data-foeauto ${st.foeAuto ? "checked" : ""}> he chooses it by his temper</label></div>
-        ${st.foeAuto ? (unknown ? `<p class="bs-note">He will spend what you spend. What he buys depends on the kind of man he is.</p>` : `<div class="bs-forces wide">${foe.map(([a, n]) => `<span class="bs-f">${glyphSVG(ARMS[a].glyph)}${n} ${ARMS[a].name}</span>`).join("")}</div>`)
+        <div class="bs-sub">Enemy commander</div>
+        <div class="sp-row sp-disp bs-temper"><button data-temper="unknown" class="${st.temper === "unknown" ? "on" : ""}"><b>Unknown</b><small>you'll learn his temper in the field</small></button>${Object.entries(DISPOSITIONS).map(([k, D]) => `<button data-temper="${k}" class="${k === st.temper ? "on" : ""}"><b>${D.name}</b><small>${notes[k] || ""}</small></button>`).join("")}</div>
+        <div class="bs-sub">Enemy army <span class="bs-pay">${unknown ? "unknown until your scouts see it" : `${price(fcost)} · ${fmen} men`}</span> <label class="bs-inl"><input type="checkbox" data-foeauto ${st.foeAuto ? "checked" : ""}> automatic recruitment</label></div>
+        ${st.foeAuto ? (unknown ? `<p class="bs-note">Both sides have the same budget. The enemy commander picks a force to suit their tactics.</p>` : `<div class="bs-forces wide">${foe.map(([a, n]) => `<span class="bs-f">${glyphSVG(ARMS[a].glyph)}${n} ${ARMS[a].name}</span>`).join("")}</div>`)
           : `<div class="bs-roster">${rosterOf(st.era).map((a) => row(foe, a, "foe")).join("")}</div>`}
-        <div class="bs-sub">Weather</div><div class="sp-row bs-wx">${Object.entries(WEATHER).map(([k, W]) => `<button data-wx="${k}" class="${k === st.weather ? "on" : ""}"><b>${W.name}</b><small>${W.note}</small></button>`).join("")}</div>
+        <div class="bs-sub">Weather</div><div class="sp-row bs-wx">${Object.entries(WEATHER).map(([k, W]) => `<button data-wx="${k}" class="${k === st.weather ? "on" : ""}"><b>${W.name}</b><small>${weatherNotes[k] || W.note}</small></button>`).join("")}</div>
         ${st.weather === "wind" || st.weather === "storm" ? `<div class="sp-row bs-wind">${Object.entries(WIND_DIR).map(([k, D]) => `<button data-wind="${k}" class="${k === st.windDir ? "on" : ""}"><b>${D.name}</b></button>`).join("")}</div>` : ""}
         <div class="bs-sub">The hour</div><div class="sp-row">${Object.entries(TOD).map(([k, T]) => `<button data-tod="${k}" class="${k === st.tod ? "on" : ""}"><b>${T.name}</b><small>${T.note}</small></button>`).join("")}</div>
         <label class="bs-opt"><input type="checkbox" data-follow ${st.follow ? "checked" : ""}> Glide the camera to decisive moments as they happen</label></div>`;
       const entry = (list, arm) => { let e = list.find((x) => x[0] === arm); if (!e) { e = [arm, 0]; list.push(e); } return e; };
       const bump = (list, arm, d) => { const e = entry(list, arm); e[1] = Math.max(0, Math.min(TROOPS[arm].max, e[1] + d * TROOPS[arm].step)); };
-      right.querySelectorAll("[data-me]").forEach((b) => b.onclick = () => { bump(st.host, b.dataset.me, +b.dataset.d); renderRight(); validate(); });
-      right.querySelectorAll("[data-foe]").forEach((b) => b.onclick = () => { bump(st.foe, b.dataset.foe, +b.dataset.d); renderRight(); validate(); });
+      right.querySelectorAll("[data-me]").forEach((b) => b.onclick = () => { bump(st.host, b.dataset.me, +b.dataset.d); refresh(); });
+      right.querySelectorAll("[data-foe]").forEach((b) => b.onclick = () => { bump(st.foe, b.dataset.foe, +b.dataset.d); refresh(); });
       // or type the number straight in, rather than clicking the step twenty times (the owner, 2026-10-19)
       right.querySelectorAll("[data-set]").forEach((inp) => {
         inp.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); inp.blur(); } };
         inp.onchange = () => { const arm = inp.dataset.arm, list = inp.dataset.set === "me" ? st.host : st.foe;
-          entry(list, arm)[1] = Math.max(0, Math.min(TROOPS[arm].max, Math.floor(+inp.value) || 0)); renderRight(); validate(); };
+          entry(list, arm)[1] = Math.max(0, Math.min(TROOPS[arm].max, Math.floor(+inp.value) || 0)); refresh(); };
       });
-      right.querySelectorAll("[data-budget]").forEach((b) => b.onclick = () => { st.budget = b.dataset.budget; renderRight(); validate(); });
-      right.querySelectorAll("[data-temper]").forEach((b) => b.onclick = () => { st.temper = b.dataset.temper; renderRight(); });
-      right.querySelector("[data-foeauto]").onchange = (e) => { st.foeAuto = e.target.checked; if (!st.foeAuto) st.foe = foeHost().map((a) => a.slice()); if (!st.foe) st.foe = foeHost().map((a) => a.slice()); renderRight(); validate(); };
+      right.querySelectorAll("[data-budget]").forEach((b) => b.onclick = () => { st.budget = b.dataset.budget; refresh(); });
+      right.querySelectorAll("[data-temper]").forEach((b) => b.onclick = () => { st.temper = b.dataset.temper; refresh(); });
+      right.querySelector("[data-foeauto]").onchange = (e) => { st.foeAuto = e.target.checked; if (!st.foeAuto) st.foe = foeHost().map((a) => a.slice()); if (!st.foe) st.foe = foeHost().map((a) => a.slice()); refresh(); };
       right.querySelectorAll("[data-wx]").forEach((b) => b.onclick = () => { st.weather = b.dataset.wx; renderRight(); });
       right.querySelectorAll("[data-wind]").forEach((b) => b.onclick = () => { st.windDir = b.dataset.wind; renderRight(); });
       right.querySelectorAll("[data-tod]").forEach((b) => b.onclick = () => { st.tod = b.dataset.tod; renderRight(); });
@@ -246,8 +251,10 @@ export function chooseBattle(el, { map, banners, places, preset = null, era = DE
       if (st.tab === "custom") {
         const B = BUDGETS.find((b) => b.key === st.budget) || BUDGETS[1];
         if (!menOf(st.host)) warn = "You have no men.";
-        else if (costOf(st.host) > B.pence) warn = `Your host costs more than ${money(B.pence)} a day.`;
+        else if (costOf(st.host) > B.pence) warn = `Your army costs more than ${price(B.pence)}.`;
         else if (menOf(st.host) > HOST_MAX) warn = `At most ${HOST_MAX} men a side.`;
+        else if (!menOf(foeHost()) || menOf(foeHost()) > HOST_MAX) warn = "Choose a valid enemy army size.";
+        else if (costOf(foeHost()) > B.pence) warn = "The enemy is over budget.";
         else if (survey && survey.water.deepAcross > 0.85 && !(survey.crossings || []).length) warn = "A river nobody can cross lies between the hosts — choose another field.";
       }
       el.querySelector(".bs-warn").textContent = warn; el.querySelector("[data-go]").disabled = !!warn;
@@ -256,6 +263,8 @@ export function chooseBattle(el, { map, banners, places, preset = null, era = DE
     function refresh() {
       el.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === st.tab));
       el.querySelector(".bs-mapbar").classList.toggle("fixed", st.tab !== "custom");
+      field = st.tab === "custom" ? customField(st.host, foeHost()) : FIELD;
+      if (st.tab === "custom") st.site = clampSite(st.site);
       hint(""); drawOver(); readGround(); renderRight(); validate();
     }
     el.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => {
@@ -265,8 +274,11 @@ export function chooseBattle(el, { map, banners, places, preset = null, era = DE
     });
 
     // ---------------------------------------------------------------- go
+    function remember() {
+      save({ era: st.era, tab: st.tab, site: st.site, axis: st.axis, budget: st.budget, hosts: st.hosts, foe: st.foe, foeAuto: st.foeAuto, temper: st.temper, weather: st.weather, tod: st.tod, windDir: st.windDir, follow: st.follow });
+    }
     function build() {
-      save({ tab: st.tab, site: st.site, axis: st.axis, budget: st.budget, hosts: st.hosts, foe: st.foe, foeAuto: st.foeAuto, temper: st.temper, weather: st.weather, tod: st.tod, windDir: st.windDir, follow: st.follow });
+      remember();
       if (st.tab !== "custom") {
         const c = scenarioConfig(map, st.tab, st.side[st.tab] ?? SCENARIOS[st.tab].playerSide);
         Object.assign(c, siteCache.get(st.tab) ? { site: siteCache.get(st.tab).site, axis: siteCache.get(st.tab).axis } : {});
@@ -277,7 +289,8 @@ export function chooseBattle(el, { map, banners, places, preset = null, era = DE
       return customConfig({ era: st.era, site: st.site, axis: st.axis, host: st.host, foe: foeHost(), temper, hidden: st.temper === "unknown", weather, tod: st.tod, windDir: st.windDir, follow: st.follow, names, places });
     }
     el.querySelector("[data-go]").onclick = () => { if (!validate()) return; el.hidden = true; resolve(build()); };
-    el.querySelector("[data-random]").onclick = () => { el.hidden = true; resolve(randomBattle(map, { names, places, follow: st.follow })); };
+    el.querySelector("[data-random]").onclick = () => { el.hidden = true; resolve(randomBattle(map, { era: st.era, names, places, follow: st.follow })); };
+    el.querySelector("[data-mapsel]")?.addEventListener("change", remember);
     wireMapSelect(el);
     el.hidden = false;
     if (st.tab !== "custom" && !SCENARIOS[st.tab]) st.tab = "custom";
@@ -285,37 +298,49 @@ export function chooseBattle(el, { map, banners, places, preset = null, era = DE
   });
 }
 
+export function customField(host, foe) {
+  const sep = Math.max(FIELD.sep, Math.min(1600, Math.round(hostReach(host, foe) * 2 / 20) * 20));
+  return { ...FIELD, sep };
+}
+
+// Project the deployment rectangles onto both map axes, then clamp their shared centre.
+export function fitSite(map, site, axis, field) {
+  const length = (field.sep + field.zoneDepth) / 2, half = field.zoneWidth / 2;
+  const c = Math.abs(Math.cos(axis)), s = Math.abs(Math.sin(axis));
+  const fit = (v, r) => Math.max(r + FIELD.edge, Math.min(map.size - FIELD.edge - r, v));
+  return { x: fit(site.x, c * length + s * half), y: fit(site.y, s * length + c * half) };
+}
+
 export function customConfig({ site, axis, host, foe, temper, hidden = false, weather = "clear", tod = "noon", windDir = "across", follow = false, names, places, era = DEFAULT_ERA }) {
   const W = WEATHER[weather] || WEATHER.clear;
   const wind = W.wind ? { speed: W.wind, dir: windDir } : null;
-  // The hosts are drawn up TWICE the longest shot apart — which in the Vale is the 520 m this field has always
-  // been (a longbow reaches 260), and in 1944 is a kilometre and more. At 520 m a rifle company is already well
-  // inside killing range before anyone is ordered anywhere, and the battle was over in under a minute: the owner,
-  // 2026-10-20, on a 56-second defeat — "they all just shot each other before I had an option really to command
-  // anyone and I lost." js/sim/battlefield.js smallField carries the same rule for the ranked arena.
-  const sep = Math.max(FIELD.sep, Math.min(1600, Math.round(hostReach(host, foe) * 2 / 20) * 20));
+  const field = customField(host, foe);
+  const leader = era === "ardennes" ? "commander" : "lord";
   return {
-    kind: "custom", era, field: { ...FIELD, sep }, name: `The Battle of ${places.at(site.x, site.y).name}`, site, axis, playerSide: 0,
+    kind: "custom", era, field, name: `The Battle of ${places.at(site.x, site.y).name}`, site, axis, playerSide: 0,
     sides: [
-      { name: `the men of ${names[0]}`, adj: names[0], lord: `the lord of ${names[0]}`, temper: "inspiring", companies: companiesOf(host), ai: false },
-      { name: `the men of ${names[1]}`, adj: names[1], lord: `the lord of ${names[1]}`, temper, companies: companiesOf(foe), ai: true, hidden },
+      { name: `the men of ${names[0]}`, adj: names[0], lord: `the ${leader} of ${names[0]}`, temper: "inspiring", companies: companiesOf(host), ai: false },
+      { name: `the men of ${names[1]}`, adj: names[1], lord: `the ${leader} of ${names[1]}`, temper, companies: companiesOf(foe), ai: true, hidden },
     ],
     weather, tod, wind, afterRain: W.rain || 0, objectives: { timeLimit: { secs: 45 * 60, side: -1, why: "night fell and both hosts drew off" } }, follow,
   };
 }
-export function randomBattle(map, { names, places, follow = false }) {
+export function randomBattle(map, { names, places, follow = false, era = DEFAULT_ERA }) {
   const S = sampler(map), keys = Object.keys(DISPOSITIONS), R = Math.random;
+  const B = BUDGETS[Math.floor(R() * BUDGETS.length)], mt = keys[Math.floor(R() * keys.length)], et = keys[Math.floor(R() * keys.length)];
+  const host = composeHost(B.pence, mt, R, era), foe = composeHost(B.pence, et, R, era);
+  const field = customField(host, foe);
   let best = null;
   for (let k = 0; k < 60; k++) {
-    const site = { x: 700 + R() * (map.size - 1400), y: 700 + R() * (map.size - 1400) }, axis = R() * Math.PI * 2;
+    const axis = R() * Math.PI * 2, site = fitSite(map, { x: R() * map.size, y: R() * map.size }, axis, field);
     const towns = (map.meta?.features || []).filter((f) => f.type === "town_site");
     if (towns.some((t) => Math.hypot(t.xy_m[0] - site.x, t.xy_m[1] - site.y) < 700)) continue;
-    const s = surveyField(map, site, axis, { coarse: true });
+    const s = surveyField(map, site, axis, { ...field, coarse: true });
     const v = -s.water.deepAcross * 4 - s.woods.mid * 2 - s.offMap * 0.1 - s.inWater[0] * 2 - s.inWater[1] * 2 + R() * 0.8;
     if (!best || v > best.v) best = { v, site, axis };
   }
-  const B = BUDGETS[Math.floor(R() * BUDGETS.length)], mt = keys[Math.floor(R() * keys.length)], et = keys[Math.floor(R() * keys.length)];
+  best ||= { site: { x: map.size / 2, y: map.size / 2 }, axis: 0 };
   const wx = rollWeather(R()), tod = ["dawn", "noon", "noon", "dusk"][Math.floor(R() * 4)];
-  return customConfig({ site: best.site, axis: best.axis, host: composeHost(B.pence, mt, R), foe: composeHost(B.pence, et, R), temper: et, hidden: true, weather: wx, tod, windDir: ["back", "face", "across"][Math.floor(R() * 3)], follow, names, places });
+  return customConfig({ site: best.site, axis: best.axis, era, host, foe, temper: et, hidden: true, weather: wx, tod, windDir: ["back", "face", "across"][Math.floor(R() * 3)], follow, names, places });
 }
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);

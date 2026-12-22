@@ -84,7 +84,7 @@ export function setupBattle(w, cfg, deps) {
   // objectives
   const ob = {};
   if (cfg.objectives?.timeLimit) ob.timeLimit = { secs: cfg.objectives.timeLimit.secs, winner: cfg.objectives.timeLimit.side >= 0 ? teamOf(cfg.objectives.timeLimit.side) : -1, why: cfg.objectives.timeLimit.why };
-  if (cfg.objectives?.bridgehead) { const b = cfg.objectives.bridgehead; ob.bridgehead = { team: teamOf(b.side), x: cfg.site.x, y: cfg.site.y, axis: cfg.axis, sign: b.side === 0 ? 1 : -1, beyond: b.beyond, men: b.men, secs: b.secs }; }
+  if (cfg.objectives?.bridgehead) { const b = cfg.objectives.bridgehead; ob.bridgehead = { team: teamOf(b.side), x: cfg.site.x, y: cfg.site.y, axis: cfg.axis, line: !!cfg.brief, sign: b.side === 0 ? 1 : -1, beyond: b.beyond, men: b.men, secs: b.secs }; }
   // how the chronicle names things
   const S = (team) => cfg.sides[sideOf(team)];
   const names = {
