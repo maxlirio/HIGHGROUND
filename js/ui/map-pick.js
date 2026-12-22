@@ -26,7 +26,7 @@ export const mapInfo = () => MAPS.find((M) => M.id === mapId()) || MAPS[0];
 
 const go = (id, keep) => {
   const p = new URLSearchParams(location.search), q = new URLSearchParams();
-  for (const k of keep) if (p.has(k)) q.set(k, p.get(k));
+  for (const k of new Set([...keep, "era"])) if (p.has(k)) q.set(k, p.get(k));
   if (id !== "vale") q.set("map", id);
   location.href = location.pathname + (q.toString() ? "?" + q.toString() : "");
 };
@@ -37,7 +37,7 @@ export function mapRowHTML() {
   return `<div class="sub">The land</div><div class="sp-row sp-maps" data-g="map">${MAPS.map((M) =>
     `<button data-map="${M.id}" class="${M.id === mapId() ? "on" : ""}"><b>${M.name}</b><small>${M.blurb}</small></button>`).join("")}</div>`;
 }
-export function wireMapRow(el, keep = ["banner", "mode"]) {
+export function wireMapRow(el, keep = ["banner", "mode", "era"]) {
   el.querySelectorAll("[data-map]").forEach((b) => b.onclick = () => { if (b.dataset.map !== mapId()) go(b.dataset.map, keep); });
 }
 
@@ -47,7 +47,7 @@ export function mapSelectHTML() {
   return `<label class="bs-mappick" title="Choosing another map reloads the setup">Map <select data-mapsel>${MAPS.map((M) =>
     `<option value="${M.id}"${M.id === mapId() ? " selected" : ""}>${M.name}</option>`).join("")}</select></label>`;
 }
-export function wireMapSelect(el, keep = ["banner", "mode"]) {
+export function wireMapSelect(el, keep = ["banner", "mode", "era"]) {
   const s = el.querySelector("[data-mapsel]");
   if (s) s.addEventListener("change", () => { if (s.value !== mapId()) go(s.value, keep); });
 }

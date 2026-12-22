@@ -153,3 +153,44 @@ body.battle-mode:has(#deploybar) #momentcard { display: none; }
 @media (max-width: 1000px) { .am-grid, .am-grid3 { grid-template-columns: 1fr; } }
 .sp-go button + button { margin-left: 10px; }
 body.battle-mode:has(#deploybar) #selinfo, body.battle-mode:has(#deploybar) #selbar { display: none !important; }
+
+/* The order to advance, the company roster and scouts each have a reserved area. */
+.field-home { color: var(--gold); text-decoration: none; }
+.field-home:hover { text-decoration: underline; }
+body.battle-mode:has(#deploybar) :is(.pw-bar,#cmdtip,#momentcard,#hbbtn) { display:none; }
+body.battle-mode #deploybar { left: 320px; right: 235px; width: auto; transform:none; max-height:42vh; overflow:auto; }
+body.battle-mode #deploypanel { max-height:calc(72vh - 66px); }
+body.battle-mode #scoutpanel { max-height:27vh; overflow:auto; }
+body.battle-mode #chron { max-height:min(25vh,165px); width:min(316px,27vw); }
+body.battle-mode #overlays { top:46px; bottom:auto; max-height:calc(75vh - 70px); max-width:210px; overflow-y:auto; }
+#overlays > * { flex-shrink:0; }
+body.battle-mode .pw-bar { max-width: min(64vw,calc(100vw - 660px)); overflow-x:auto; }
+body.lordview #cmdtip, body.lordview .pw-bar, #deploybar button[hidden], .am-btns button[hidden] { display:none; }
+body.ford #deploybar .db-h { font-size:15px; color:var(--ink); }
+#deploybar [data-lesson] { background:#493920; color:#ffe7a2; border:1px solid var(--gold); }
+body.battle-mode #battlebar { max-width:calc(100% - 340px); overflow-x:auto; }
+body.battle-mode #battlebar .bb-name { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+@media (max-width:1100px) {
+  body.battle-mode #deploypanel, body.battle-mode #scoutpanel { width:225px; }
+  body.battle-mode #deploybar { left:245px; right:230px; }
+  body.battle-mode .pw-bar { max-width:55vw; }
+  #battlebar .bb-wx, #battlebar .bb-str { display:none; }
+}
+@media (max-width:870px) {
+  body.battle-mode #deploybar { left:10px; right:10px; max-height:28vh; }
+  body.battle-mode #deploypanel { top:calc(28vh + 54px); max-height:calc(45vh - 80px); }
+  body.battle-mode:has(#deploybar) #overlays { top:calc(28vh + 54px); max-height:calc(72vh - 66px); }
+  body.battle-mode:has(#deploybar) #chron { display:none; }
+  body.battle-mode #battlebar { max-width:calc(100% - 155px); }
+  body.battle-mode .pw-bar { left:10px; transform:none; max-width:60vw; }
+}
+@media (max-width:540px) {
+  body.battle-mode:has(#deploybar) #overlays { display:none; }
+  body.battle-mode #deploypanel, body.battle-mode #scoutpanel { width:48vw; }
+  body.battle-mode #deploybar .db-h { font-size:12px; }
+  body.battle-mode #deploybar .db-t { font-size:14px; }
+}
+
+body.battle-mode:has(#deploybar) #scoutpanel { left:12px; }
+body.battle-mode:has(#deploybar) #overlays .quality { display:none; }
+body.battle-mode #overlays { overscroll-behavior:contain; }

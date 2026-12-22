@@ -1,7 +1,7 @@
 {
   "name": "HIGHGROUND",
   "short_name": "HIGHGROUND",
-  "description": "The family Realm: your house, its hold, and its wars.",
+  "description": "Join a kingdom, defend your cities and command your armies in the field.",
   "start_url": "play.html",
   "scope": ".",
   "display": "standalone",

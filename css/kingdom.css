@@ -1,0 +1,38 @@
+/* War council and game launcher */
+body:has(main) { min-height: 100%; height: auto; }
+body:has(#kingdom:not([hidden])) main { width: min(960px, 100%); }
+body:has(#menu:not([hidden])) main { width: min(780px, 100%); }
+#menu { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#menu .pick, #menu .wars { grid-column: 1 / -1; }
+#menu .wars { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#menu .featured { border-color: var(--gold); background: linear-gradient(118deg, #432f16, #241d14); }
+#menu .mode { align-content: center; min-height: 128px; }
+#menu .mode b { font-size: 22px; }
+#menu small, #kingdom small { font-size: 12px; color: #cabc9b; letter-spacing: .075em; text-transform: uppercase; }
+#kingdom { text-align: left; }
+#kingdom h2, #kingdom h3, #kingdom p { margin: 0; }
+#kingdom h2, #kingdom h3 { color: var(--gold); font-weight: 500; }
+#kingdom .hint { font-size: 15px; color: #c1b69f; margin: 10px 0; }
+.k-head, .k-key { display:flex; align-items:center; flex-wrap:wrap; gap: 12px; }
+.k-head { padding-bottom:14px; border-bottom:1px solid var(--edge); margin-bottom:14px; }
+.k-head b { margin-left:auto; font-weight:400; }
+.k-grid, .k-towns, .crowns, .k-orders { display:grid; gap:10px; }
+.k-grid { grid-template-columns: 1.16fr 1fr; gap: 20px; margin-bottom:18px; }
+.k-key { font-size: 15px; justify-content:space-between; }
+.k-orders { align-content:start; }
+.k-orders .mode { padding: 12px 15px; }
+.k-orders .mode span { line-height: 1.35; color: #cdbfa2; }
+.war-map { width: 100%; display:block; margin: 0 0 8px; border: 3px double #99784e; }
+.k-towns, .crowns { grid-template-columns: repeat(3, 1fr); margin: 10px 0; }
+.k-towns article { padding: 10px 14px; background:var(--panel); border:1px solid var(--edge); font-size:15px; }
+.k-towns progress { display: block; width:100%; height:6px; margin-top:8px; accent-color:var(--gold); }
+#kingdom .dispatch { background:#302619; border-left: 3px solid var(--gold); padding: 8px 14px; margin-bottom:16px; }
+#kingdom .crest { flex-shrink:0; }
+#kingdom button:hover, #menu .mode:hover { border-color: #f7dc93; background: #342816; }
+@media (max-width:700px) {
+  #menu, #menu .wars, .crowns, .k-grid { grid-template-columns: 1fr; }
+  .k-towns { grid-template-columns: repeat(2,minmax(0, 1fr)); }
+  #menu .mode { min-height: 0; }
+  .k-towns article { overflow-wrap:anywhere; }
+  body:has(main) h1 { font-size: clamp(20px, 6vw, 32px); }
+}

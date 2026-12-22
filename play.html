@@ -3,13 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HIGHGROUND · The Realm</title>
+<title>HIGHGROUND · Choose your war</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
-<!-- The desktop apps (desktop/) open this page: the game modes, and the Realm's sign-in. Each person has their OWN account
-     (a name and a password) and owns exactly one house; signing in once remembers this device (a session token in
-     localStorage, server/accounts.mjs). Creating an account needs the family's realm key; signing in never does.
-     play.html?claim=TOKEN claims a house that was founded before accounts existed (once). -->
+<link rel="stylesheet" href="css/kingdom.css">
 <style>
   :root { --ground: #120f0b; --panel: #1c1712; --edge: #5b4a2c; --gold: #d9ae5a; --ink: #eee5d2; --dim: #a79b86; --bad: #e0776a; --good: #9cc27a; }
   * { box-sizing: border-box; }
@@ -62,35 +59,38 @@
 <body>
 <main>
   <div><h1>HIGHGROUND</h1></div>
-  <p class="sub">The Realm</p>
+  <p class="sub">The wars of the Vale</p>
   <!-- The wars. Three games share one engine, and the war is chosen HERE and carried in the URL from there — it is
        never a row of tabs inside a battle. Each war lists only the games built for it (js/sim/wars.js `fields`), so
        nothing on this page leads anywhere that does not exist. -->
   <nav id="menu" hidden>
-    <button class="mode" id="m-realm"><b>The Realm</b><span>Our family's kingdom — always on, everyone in one world</span></button>
-    <p class="pick">Or choose your war</p>
+    <button class="mode featured" id="learn"><small>First battle · 3 minutes</small><b>Hold the Ford</b><span>Command spears and longbows at Stane Ford.</span></button>
+    <button class="mode" id="kingdoms"><b>Kingdoms</b><span>Join a banner. Your cities grow while you command the armies.</span></button>
+    <p class="pick">Choose your war</p>
     <div class="wars" id="wars"></div>
   </nav>
 
+  <section id="kingdom" hidden></section>
   <!-- one war: what you can play in it -->
   <nav id="war" hidden>
     <p class="warhead"><b id="warName"></b><small id="warWhen"></small></p>
     <p class="blurb" id="warBlurb"></p>
     <div class="wars" id="warModes"></div>
+    <button id="account" class="ghost">Ranked account</button>
   </nav>
 
   <!-- signed in on this device -->
   <section id="me" class="card" hidden>
-    <h3>The Realm</h3>
+    <h3>Ranked account</h3>
     <p class="who" id="meWho">Checking…</p>
-    <button id="meGo" type="button">Enter the realm</button>
+    <button id="meGo" type="button">Continue to Ranked</button>
     <div class="row"><button id="meOut" type="button" class="ghost">Sign out</button><button id="meOutAll" type="button" class="ghost">Sign out everywhere</button></div>
     <p class="msg" id="meMsg" role="status"></p>
   </section>
 
   <!-- sign in / create account -->
   <section id="auth" class="card" hidden>
-    <h3>The Realm</h3>
+    <h3>Ranked account</h3>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" id="tabIn" aria-controls="signin" aria-selected="true">Sign in</button>
       <button type="button" role="tab" id="tabUp" aria-controls="signup" aria-selected="false">Create account</button>
@@ -106,8 +106,8 @@
       <label>Password <input id="upPass" name="new-password" type="password" autocomplete="new-password" maxlength="256" required></label>
       <p class="hint" id="upHint">At least 6 characters. A few words together make a strong one.</p>
       <label>Password again <input id="upPass2" type="password" autocomplete="new-password" maxlength="256" required></label>
-      <label>Realm key <input id="upKey" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" required></label>
-      <p class="hint">The family phrase from whoever runs the realm. You only need it once.</p>
+      <label>Server key <input id="upKey" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" required></label>
+      <p class="hint">Ask your Ranked server host for the key. You only need it once.</p>
       <button type="submit">Create account</button>
       <p class="msg" id="upMsg" role="status"></p>
     </form>
@@ -121,43 +121,29 @@
     </form>
   </section>
 
-  <!-- claim a house founded before accounts (play.html?claim=TOKEN) -->
-  <section id="claim" class="card" hidden>
-    <h3>Claim your house</h3>
-    <p class="who" id="clWho">Checking the claim…</p>
-    <form id="claimForm" novalidate hidden>
-      <label>Choose your name <input id="clName" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="24" required></label>
-      <label>Password <input id="clPass" name="new-password" type="password" autocomplete="new-password" maxlength="256" required></label>
-      <p class="hint" id="clHint">At least 6 characters. A few words together make a strong one.</p>
-      <label>Password again <input id="clPass2" type="password" autocomplete="new-password" maxlength="256" required></label>
-      <button type="submit">Claim my house</button>
-    </form>
-    <p class="msg" id="clMsg" role="status"></p>
-  </section>
-
-  <p class="msg" id="wait" hidden>Riding to the realm…</p>
+  <p class="msg" id="wait" hidden>Joining Ranked…</p>
   <p class="alt" id="back" hidden><a href="./play.html">&larr; The main menu</a></p>
 </main>
 <script type="module">
-import { WARS, warsWith } from "./js/sim/wars.js";   // a leaf module: no simulation is loaded to draw a menu
+import { WARS } from "./js/sim/wars.js";   // a leaf module: no simulation is loaded to draw a menu
 const KEY = "hg.realm.session"; // (js/realm/client.js SESSION_KEY)
 const $ = (id) => document.getElementById(id);
 const store = { get() { try { return localStorage.getItem(KEY); } catch { return null; } }, set(v) { try { localStorage.setItem(KEY, v); } catch {} }, drop() { try { localStorage.removeItem(KEY); } catch {} } };
 try { localStorage.removeItem("hg.realm.token"); } catch {} // (the old invite code: it means nothing now)
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const DOWN = "Can't reach the realm right now. Check your internet — or the realm's computer may be off. Try again in a minute.";
+const DOWN = "The Ranked server is unavailable. Please try again.";
 async function api(path, body) {
   let r; try { r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), cache: "no-store" }); } catch { return { ok: false, down: true, error: DOWN }; }
   let j = null; try { j = await r.json(); } catch {}
-  if (!j) return { ok: false, down: true, error: r.status === 404 || r.status === 405 ? "This page is not on the realm's own server: open the realm's address instead." : DOWN };
+  if (!j) return { ok: false, down: true, error: r.status === 404 || r.status === 405 ? "Open the Ranked server to sign in." : DOWN };
   j.status = r.status; return j;
 }
-const SECTIONS = ["menu", "war", "me", "auth", "claim", "wait"];
+const SECTIONS = ["menu", "war", "me", "auth", "kingdom", "wait"];
 function show(id) { for (const s of SECTIONS) $(s).hidden = s !== id; $("back").hidden = id === "menu" || id === "wait"; }
 
 function say(el, text, kind = "") { el.textContent = text || ""; el.className = (el.classList.contains("hint") ? "hint" : "msg") + (kind ? " " + kind : ""); }
-const houseLine = (me) => { const h = me && me.house; if (!h) return ""; return h.founded && h.name ? `House ${esc(h.name)} at ${esc(h.hold)}` : h.fallen ? `your house at ${esc(h.hold)} has fallen — start again` : `your hold is ${esc(h.hold)} — found your house when you enter`; };
-const enter = () => { show("wait"); location.replace("/?realm"); };
+let chosen = "vale";
+const enter = () => { show("wait"); location.replace(gameUrl(chosen, "ranked")); };
 
 // a gentle nudge, never a rule beyond the server's 6 characters
 const COMMON = /^(123456\d*|password\d*|qwerty\w*|letmein|111111|abc123|iloveyou|dragon|monkey|football|baseball|welcome)$/i;
@@ -170,17 +156,17 @@ function strength(pw, name) {
   return ["Strong.", "good"];
 }
 function nudge(input, hint, nameInput) { const f = () => { const [t, k] = strength(input.value, nameInput && nameInput.value.trim()); say(hint, t, k); }; input.addEventListener("input", f); nameInput && nameInput.addEventListener("input", f); }
-nudge($("upPass"), $("upHint"), $("upName")); nudge($("clPass"), $("clHint"), $("clName")); nudge($("chPass"), $("chHint"));
+nudge($("upPass"), $("upHint"), $("upName")); nudge($("chPass"), $("chHint"));
 function mark(form, field) { for (const i of form.querySelectorAll("input")) i.removeAttribute("aria-invalid"); const el = field && form.querySelector(`[data-f="${field}"]`); if (el) { el.setAttribute("aria-invalid", "true"); el.focus(); } }
 $("inName").dataset.f = "name"; $("inPass").dataset.f = "password"; $("upName").dataset.f = "name"; $("upPass").dataset.f = "password"; $("upKey").dataset.f = "key";
-$("clName").dataset.f = "name"; $("clPass").dataset.f = "password"; $("chPass").dataset.f = "newPassword";
+$("chPass").dataset.f = "newPassword";
 
 // ---- signed in on this device: who, Enter, Sign out (this device / everywhere)
 async function showMe(msg) {
   show("me"); $("meGo").disabled = true; $("meWho").textContent = "Checking…"; say($("meMsg"), msg || "");
   const s = store.get(); if (!s) return showAuth("in");
   const r = await api("auth/me", { s });
-  if (r.ok) { $("meWho").innerHTML = `Signed in as <b>${esc(r.me.name)}</b><small>${houseLine(r.me)}</small>`; $("meGo").disabled = false; $("meGo").focus(); return r; }
+  if (r.ok) { $("meWho").innerHTML = `Signed in as <b>${esc(r.me.name)}</b>`; $("meGo").disabled = false; $("meGo").focus(); return r; }
   if (r.down) { $("meWho").textContent = r.error; $("meGo").disabled = false; return null; }
   store.drop(); showAuth("in", "This device was signed out. Sign in again.", "bad"); return null;
 }
@@ -233,58 +219,39 @@ $("signup").addEventListener("submit", async (e) => {
   if (name.length < 2) { mark(f, "name"); return say($("upMsg"), "Choose a name of at least 2 letters.", "bad"); }
   if (password.length < 6) { mark(f, "password"); return say($("upMsg"), "The password needs at least 6 characters.", "bad"); }
   if (password !== $("upPass2").value) { mark(f, null); $("upPass2").setAttribute("aria-invalid", "true"); $("upPass2").focus(); return say($("upMsg"), "The two passwords are not the same.", "bad"); }
-  if (!key) { mark(f, "key"); return say($("upMsg"), "Enter the realm key.", "bad"); }
+  if (!key) { mark(f, "key"); return say($("upMsg"), "Enter the server key.", "bad"); }
   busy(f, true); say($("upMsg"), "Creating your account…"); const r = await api("auth/signup", { name, password, key }); busy(f, false);
   if (r.ok) return signedIn(r);
   mark(f, r.field); say($("upMsg"), r.error || "That did not work.", "bad");
 });
 
-// ---- claim a house founded before accounts (once)
-async function showClaim(claim) {
-  show("claim"); $("claimForm").hidden = true; say($("clMsg"), "");
-  const r = await api("auth/claim-info", { claim });
-  if (!r.ok) { $("clWho").innerHTML = esc(r.error); say($("clMsg"), ""); $("clMsg").innerHTML = `<a href="./play.html" style="color:var(--gold)">Sign in instead</a>`; return; }
-  $("clWho").innerHTML = `<b>${r.house && r.house.name ? `House ${esc(r.house.name)}` : "Your house"}</b>${r.house && r.house.hold ? ` at ${esc(r.house.hold)}` : ""} is waiting for its lord.<small>Choose the name and password you will sign in with from now on. This link works once.</small>`;
-  $("claimForm").hidden = false; $("clName").value = r.suggested || ""; $("clName").focus(); $("clName").select();
-  $("claimForm").onsubmit = async (e) => {
-    e.preventDefault(); const f = $("claimForm"), name = $("clName").value.trim(), password = $("clPass").value;
-    if (name.length < 2) { mark(f, "name"); return say($("clMsg"), "Choose a name of at least 2 letters.", "bad"); }
-    if (password.length < 6) { mark(f, "password"); return say($("clMsg"), "The password needs at least 6 characters.", "bad"); }
-    if (password !== $("clPass2").value) { $("clPass2").setAttribute("aria-invalid", "true"); $("clPass2").focus(); return say($("clMsg"), "The two passwords are not the same.", "bad"); }
-    busy(f, true); const r2 = await api("auth/claim", { claim, name, password }); busy(f, false);
-    if (r2.ok) { history.replaceState(null, "", location.pathname); return signedIn(r2); }
-    mark(f, r2.field); say($("clMsg"), r2.error || "That did not work.", "bad");
-  };
-}
-
-// ---- the wars, and what each one lets you play
-// The five games, worded the same in any age. A war offers the ones js/sim/wars.js says are built for it, and the
-// war travels in the URL: ?era=ardennes&mode=battle. The Vale is the default, so its links keep the exact addresses
-// they have always had and every bookmark, desktop app and notification deep-link still lands where it did.
+// Local wars and optional server-backed Ranked.
 const GAMES = {
-  realm:    { name: "The Realm",      note: "Our family's kingdom — always on, everyone in one world" },
-  campaign: { name: "Campaign",       note: "Your own lordship against the AI — build, conquer, besiege", mode: "" },
+  campaign: { name: "Campaign",       note: "Your own lordship against the AI — build, conquer, besiege", mode: "campaign" },
   battle:   { name: "Pitched Battle", note: "Two armies drawn up on a field — just the fight", mode: "battle" },
   siege:    { name: "Siege",          note: "A castle, its garrison and the besieging host", mode: "siege" },
   ranked:   { name: "Ranked Battle",  note: "Your own host against another lord's — win spoils, grow your army, climb the table", mode: "ranked" },
 };
 const GAME_ORDER = ["campaign", "battle", "siege", "ranked"];
 const gameUrl = (war, g) => { const q = [GAMES[g].mode ? "mode=" + GAMES[g].mode : "", war === "vale" ? "" : "era=" + war].filter(Boolean); return "./" + (q.length ? "?" + q.join("&") : ""); };
-// The Realm is the Vale's, but it is also the thing the family opens every day, so it stays one tap away at the top
-// and is not repeated inside the Vale's own card.
-const warGames = (war) => WARS[war].fields.filter((f) => f !== "realm");
-
+const hosted = !location.hostname.endsWith(".github.io") && !["127.0.0.1", "localhost", ""].includes(location.hostname);
+const warGames = war => WARS[war].fields.filter(f => GAME_ORDER.includes(f) && (hosted || f !== "ranked"));
+$("account").hidden = !hosted;
+$("account").onclick = () => store.get() ? showMe() : showAuth("in");
+$("learn").onclick = () => { location.href = "./?mode=battle&intro&banner=0"; };
+$("kingdoms").onclick = () => { location.href = "./play.html?kingdom"; };
 function drawWars() {
   $("wars").innerHTML = Object.values(WARS).map((W) => {
     const games = warGames(W.key);
     const line = games.length ? `<span class="games">${GAME_ORDER.filter((g) => games.includes(g)).map((g) => GAMES[g].name).join(" · ")}</span>` : "";
-    const soon = W.note ? `<span class="soon">${esc(W.note)}</span>` : "";
+    const soon = W.note && (!games.length || hosted) ? `<span class="soon">${esc(W.note)}</span>` : "";
     return `<button class="mode" data-war="${W.key}"${games.length ? "" : " disabled"}><b>${esc(W.name)}</b><span class="when">${esc(W.when)}</span><span>${esc(W.kicker)}</span>${line}${soon}</button>`;
   }).join("");
   for (const b of $("wars").querySelectorAll("[data-war]")) b.addEventListener("click", () => showWar(b.dataset.war));
 }
 function showWar(key) {
   const W = WARS[key]; if (!W || !warGames(key).length) return show("menu");
+  chosen = key;
   $("warName").textContent = W.name; $("warWhen").textContent = W.when;
   $("warBlurb").textContent = W.blurb;
   $("warModes").innerHTML = GAME_ORDER.filter((g) => warGames(key).includes(g))
@@ -293,19 +260,20 @@ function showWar(key) {
   show("war");
   $("warModes").querySelector("button")?.focus();
 }
-const wireGo = (root) => { for (const b of root.querySelectorAll(".mode[data-go]")) b.addEventListener("click", () => { location.href = b.dataset.go; }); };
+const wireGo = (root) => { for (const b of root.querySelectorAll(".mode[data-go]")) b.addEventListener("click", () => { if (b.dataset.go.includes("mode=ranked") && !store.get()) showAuth("in"); else location.href = b.dataset.go; }); };
 drawWars();
 // Back out of a war without a page load (the link still works if script is late or something throws).
 $("back").querySelector("a").addEventListener("click", (e) => { if (!$("war").hidden) { e.preventDefault(); show("menu"); $("wars").querySelector("[data-war]")?.focus(); } });
 addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("war").hidden) { show("menu"); $("wars").querySelector("[data-war]")?.focus(); } });
-$("m-realm").addEventListener("click", () => { if (store.get()) showMe(); else showAuth("in"); });
-
 const params = new URLSearchParams(location.search);
-if (params.get("claim")) showClaim(params.get("claim"));
-else if (params.has("signedout")) { history.replaceState(null, "", location.pathname); showAuth("in", "Signed out.", "good"); }
-else if (params.has("enter") && store.get()) showMe().then((r) => { if (r) enter(); }); // (an attack notification's tap: straight back in)
-else if (params.has("realm") || params.has("t") || params.has("switch")) { history.replaceState(null, "", location.pathname); if (store.get()) showMe(); else showAuth("in", params.has("t") ? "Invite codes are gone: everyone has their own account now. Sign in, or create yours." : ""); }
-else show("menu"); // the app opens on the mode choice
+if (params.has("kingdom") || params.has("realm") || params.has("enter")) {
+  show("kingdom");
+  const { council } = await import("./js/ui/kingdom.js");
+  council($("kingdom"));
+} else if (hosted && (params.has("signedout") || params.has("switch") || params.has("account"))) {
+  if (WARS[params.get("era")]?.fields?.includes("ranked")) chosen = params.get("era");
+  if (store.get()) showMe(); else showAuth("in");
+} else show("menu");
 </script>
 </body>
 </html>

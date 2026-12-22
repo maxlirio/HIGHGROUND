@@ -14,7 +14,7 @@
 //
 //   fields  which of the five games this war actually has built. The menu offers these and nothing else, so a war
 //           with no campaign does not show a Campaign button that leads somewhere broken.
-//             realm     the family's always-on world — the Vale's alone, and there is only one of it
+//             kingdom   autonomous cities with player-led army missions
 //             campaign  a lordship to run: an economy, a town, a recruitment chain
 //             battle    two hosts drawn up on a field
 //             siege     a fortress to take or to hold
@@ -25,7 +25,7 @@ export const WARS = {
     key: "vale", name: "The Vale", when: "1340s", kicker: "Men, horses and the longbow",
     blurb: "A border vale in the 1340s. Lines of men a few ranks deep, a bowshot of killing ground, and horse "
       + "looking for an open flank. Ground is everything: a slope, a hedge, a ford, a wood to anchor on.",
-    fields: ["realm", "campaign", "battle", "siege", "ranked"],
+    fields: ["kingdom", "campaign", "battle", "siege", "ranked"],
   },
   march: {
     key: "march", name: "The Riven Marches", when: "an age of legend", kicker: "Steel, monsters and real magic",

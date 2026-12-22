@@ -81,6 +81,14 @@ function updateBar(w, B) {
   let obj = "";
   if (B.ob.timeLimit && B.phase !== "deploy") { const left = Math.max(0, B.ob.timeLimit.secs - t); obj = `<span class="bb-obj" title="${B.ob.timeLimit.winner >= 0 ? `At nightfall ${B.names.side(B.ob.timeLimit.winner)} win if they still hold` : "At nightfall both hosts draw off"}">☾ ${B.ob.timeLimit.winner >= 0 ? "Nightfall" : "Dark"} in ${mmss(left)}</span>`; }
   if (B.ob.bridgehead && B.phase !== "deploy") { const bh = B.ob.bridgehead, n = rec.acrossCount(bh); obj += `<span class="bb-obj" title="${cap(B.names.side(bh.team))} win if ${bh.men} of their men hold the far bank for ${bh.secs / 60} minutes">⌒ ${n}/${bh.men} ${B.names.adj(bh.team) || ""} across${bh.heldSince !== undefined ? ` · held ${mmss(t - bh.heldSince)}` : ""}</span>`; }
+  if (B.ob.timeLimit && B.phase !== "deploy" && (cfg.tutorial || cfg.brief)) {
+    const left = Math.max(0, B.ob.timeLimit.secs - t);
+    const bh = B.ob.bridgehead;
+    const label = !bh ? "Time left" : bh.team === P ? "Break through" : "Hold the line";
+    const pressure = bh ? " · " + rec.acrossCount(bh) + "/" + bh.men + " across for " +
+      Math.max(0, Math.floor(t - (bh.heldSince ?? t))) + "/" + bh.secs + "s" : "";
+    obj = '<span class="bb-obj">' + label + " " + mmss(left) + pressure + "</span>";
+  }
   const wx = wxBadge(cfg.weather) + (cfg.windFrom ? `, wind from the ${cfg.windFrom}` : ""), tod = TOD[cfg.tod]?.name || "";
   const html = `<span class="bb-name">${cfg.name || "The battle"}</span><span class="bb-t">${B.phase === "deploy" ? "Deploying" : mmss(t)}</span><span class="bb-wx">${tod} · ${wx}</span>${obj}
     <span class="bb-str"><i class="t0" style="width:${pct(P)}%"></i></span><span class="bb-n">${st[P].fight}<small>/${rec.start[P]}</small></span>

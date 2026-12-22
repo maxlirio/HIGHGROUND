@@ -1,0 +1,9 @@
+{
+  "name": "highground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/release.mjs",
+    "stage": "node scripts/stage.mjs"
+  }
+}

@@ -3,11 +3,11 @@ const STEPS = [
   ["map", "Surveying the land"],
   ["land", "Reading the land — slopes, streams, soil and woods"],
   ["world", "Placing hedges, woods and landmarks"],
-  ["towns", "Mustering the hosts"],
+  ["towns", "Assembling the armies"],
   ["terrain", "Laying the ground"],
   ["textures", "Painting fields, meadows and marsh"],
   ["scene", "Raising buildings and trees"],
-  ["figures", "Arming the men"],
+  ["figures", "Equipping the troops"],
   ["first", "First light"],
 ];
 let el = null, bar = null, txt = null, done = new Set(), t0 = 0;
@@ -15,11 +15,9 @@ let el = null, bar = null, txt = null, done = new Set(), t0 = 0;
 // was 89% before a single model had arrived, and the bar then sat at 98-99% for minutes and looked hung
 const PRE = 0.6; let modelsPhase = false;
 // tips while the land loads: a new one every few seconds, starting somewhere different each time (only what the game does).
-// Each is tagged with where it is true: c = any mode (the controls), w = war (every battle), t = the town (campaign and realm),
-// r = the Realm only, k = ranked battles. A ranked battle shows only war and ranked tips (the owner: "the ranked battle tips should
-// have to do with ranked battles, not with the realm game"); a pitched battle or siege only war ones.
+// c = controls, w = battle, t = town, k = Ranked. WWII has its own list below.
 const TIPS = [
-  ["c", "Press F1 (or ?) for the Player's Handbook — controls, the economy, battle tactics, the Realm."],
+  ["c", "Press F1 (or ?) for the Player's Handbook — controls, the economy, battle tactics, Kingdoms."],
   ["c", "Right-drag the ground with men selected to set where they stand and which way they face; the drag's length is their frontage."],
   ["c", "Every box-select makes the boxed men their own company. Hold Alt as you box to bring along the villagers caught in it too."],
   ["c", "Shift-click adds a step to a company's orders: march, then hold, then attack — a chain they follow in turn."],
@@ -65,10 +63,6 @@ const TIPS = [
   ["t", "When a vein is worked out, send villagers to Prospect. Rocky hills and crags near old veins are the likeliest ground."],
   ["t", "A seam you find is nobody's until your men stand at it and raise your flag."],
   ["t", "Burnt woods are gone: no trees, no cover, no timber. They grow back over many months."],
-  ["r", "Send a courier: right-click a villager and pick \"Send as courier…\". He walks the letter there; if he's killed, it's lost."],
-  ["r", "In the Realm, leaving asks whether to warn you if your men see an attack. Your warden defends either way."],
-  ["r", "In the Realm a new house has days of protection: nobody can attack it, and it can't attack anyone — until it chooses to."],
-  ["r", "Your keep cannot fall while you are away (the Keep's Peace). Everything outside it can."],
   // ── ranked battles
   ["k", "Win ranked battles to earn spoils. Spend them in your camp on more men, better drill, stakes, special companies, skills and spells."],
   ["k", "Drill turns Raw men into Veterans, then Elites. It costs spoils for every man, so drill the companies that hold the line."],
@@ -89,8 +83,19 @@ const TIPS = [
 // which tips fit the mode being loaded (from the page's address, as main.js reads it)
 function tipsFor() {
   let q = null; try { q = new URLSearchParams(location.search); } catch { /* headless */ }
-  const ranked = q && (q.get("mode") === "ranked" || q.has("live")), battle = q && (q.get("mode") === "battle" || q.get("mode") === "siege"), realm = q && q.has("realm");
-  const ok = ranked ? "cwk" : battle ? "cw" : realm ? "cwtr" : "cwt";
+  const ranked = q && (q.get("mode") === "ranked" || q.has("live")), battle = q && (q.get("mode") === "battle" || q.get("mode") === "siege");
+  if (q?.get("era") === "ardennes") return [
+    "Use Strong ground to find high positions, then check line of sight before you deploy.",
+    "Right-drag on the ground to set the position, facing and frontage of selected troops.",
+    "Hold Shift while giving orders to queue the next step.",
+    "Press Shift+M to mute the sound.",
+    "The setup map shows the deployment zones for the weapons in both armies."
+  ];
+  if (q?.has("intro")) return [
+    "The longbows begin behind a rise. Select them to find a clear view of the ford.",
+    "Keep the spears between the enemy and your longbows. Hold your bank for three minutes."
+  ];
+  const ok = ranked ? "cwk" : battle ? "cw" : "cwt";
   return TIPS.filter(([tag]) => ok.includes(tag)).map(([, text]) => text);
 }
 let tipT = null;
@@ -105,6 +110,9 @@ export function showLoading(mapName) {
   el = document.createElement("div"); el.id = "loading";
   el.innerHTML = `<div class="ld-card"><div class="ld-title">HIGHGROUND</div><div class="ld-sub">${mapName || "Vale of Harrow"}</div>
     <div class="ld-bar"><i></i></div><div class="ld-step">Preparing…</div><div class="ld-hint">Loading about 150 MB of hand-made models and textures — the first load takes longest.</div><div class="ld-tip"></div></div>`;
+  if (new URLSearchParams(location.search).get("era") === "ardennes") {
+    el.querySelector(".ld-step").textContent = "Preparing the battlefield…";
+  }
   try { performance.setResourceTimingBufferSize(5000); } catch { /* old browser */ } // (an entry is ~760 requests; the default 250 dropped the models from the MB count)
   document.body.append(el); bar = el.querySelector(".ld-bar i"); txt = el.querySelector(".ld-step"); t0 = lastMove = performance.now(); rotateTips(el);
   watchT = setInterval(watch, 5000);

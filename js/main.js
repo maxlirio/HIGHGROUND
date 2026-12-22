@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { loadMap, placeholderMap } from "./sim/map.js";
+import { loadMap } from "./sim/map.js";
 import { streamMap } from "./sim/tilemap.js"; // the Realm's big world, streamed round the camera (docs/big-world.md)
 import { makeWorldStream } from "./render/worldstream.js";
 import { createWorld, addUnit, issueOrder, step, TICK, goingMul } from "./sim/world.js";
@@ -99,14 +99,17 @@ import { initAudio } from "./audio/index.js";
 import { makeAvatarUI } from "./ui/avatar-ui.js";
 import { makeCommandKeys } from "./ui/command-keys.js";
 import { openTaskMenu } from "./ui/task-menu.js";          // broad tasks: right-click a company (js/sim/broad.js)
-import { openCourierDialog, lettersButton } from "./ui/courier.js"; // "Send as courier…": a villager with a letter to another house (js/sim/couriers.js)
+import { openCourierDialog } from "./ui/courier.js"; // "Send as courier…": a villager with a letter to another house (js/sim/couriers.js)
 import { TASK_WORD } from "./sim/broad.js";
 import { makeHandbook } from "./ui/handbook.js";            // the bottom-left book: how to play, and the settings
 import { makeWorldMap } from "./ui/worldmap.js";            // M: the world map of everything explored
 import { takeField, lordStatus, lordToZone } from "./sim/avatar.js";
 import { makeCommands, commandSystems, advanceChains, ORDER_WORD } from "./game/commands.js";
 import { connectRealm, makeMirror, savedSession } from "./realm/client.js";
-import { showJoining, makeRealmUI, showAway, realmClock, chooseHouse, showFallen } from "./realm/ui.js";
+import { showJoining } from "./realm/ui.js";
+import { CROWNS } from "./sim/kingdom.js";
+import { currentMission, reportMission } from "./ui/kingdom.js";
+import { fordConfig, missionConfig, prepareLesson } from "./ui/mission-battle.js";
 
 const PLAYER = 0;
 const $ = (s) => document.querySelector(s);
@@ -117,39 +120,39 @@ async function loadTerrainTable() {
 }
 
 async function boot() {
-  // ---- the Realm (?realm): the world lives on the realm server; this page is a window on it (js/realm/). Who you are is
-  // the session play.html signed this device in with (localStorage) — never anything in the URL
-  const LIVE = params.get("live"); // a live ranked battle: another player's host on a field the server runs (server/live-battle.mjs)
-  const REALM = params.has("realm") || !!LIVE;
-  let realm = null, joining = null, realmUI = null, fellShown = false;
-  // the house's standing (hello.you.house, then state.house): the realm card, and "Your house has fallen" once
-  const realmHouse = (h) => {
-    if (!h) return; realmUI?.house(h);
-    if (h.fallen && !fellShown && realmUI) { fellShown = true; showFallen(document.querySelector("#modal"), h.fallen, { onRestart: (fail) => realm.cmd("restart", {}, (a) => { if (!a.ok) fail(a.error || "No free hold"); }) }); }
-  };
+  // Only live Ranked games connect to a remote simulation. Retired links go to the council.
+  if (!location.search || params.has("realm") || params.get("mode") === "kingdom") return;
+  const LIVE = params.get("live"), REALM = !!LIVE;
+  const onField = !LIVE && params.get("mode") === "battle";
+  const mission = onField && params.has("mission") ? currentMission(params.get("mission")) : null;
+  const lesson = onField && !mission && params.has("intro");
+  if (params.has("mission") && !mission) { location.replace("./play.html?kingdom"); return; }
+  if ((mission || lesson) && (pickedMapId() !== "vale" || params.has("era"))) {
+    params.delete("map"); params.delete("era"); location.replace("./?" + params); return;
+  }
+  let realm = null, joining = null;
   if (REALM) {
     joining = showJoining();
     if (params.has("t")) { const u = new URL(location.href); u.searchParams.delete("t"); history.replaceState(null, "", u); } // (an old invite link: its code means nothing now)
     const session = savedSession(); if (!session) { joining.signedOut(); return; }
-    realm = connectRealm({ session, url: LIVE ? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ranked/live?id=${encodeURIComponent(LIVE)}` : null, onStatus: (s, why) => { joining?.status(s, why); realmUI?.connection(s, why); } });
+    realm = connectRealm({ session, url: LIVE ? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ranked/live?id=${encodeURIComponent(LIVE)}` : null, onStatus: (s, why) => joining?.status(s, why) });
     try { await realm.hello0; } catch { return; } // (refused: the joining card says why)
-    // a player with no house yet (first join, or starting over after a fall) founds it: arms and a name (js/realm/ui.js)
-    while (realm.hello.you.house && !realm.hello.you.house.founded) {
-      joining.hide?.(true);
-      const pick = await chooseHouse(document.querySelector("#modal"), realm.hello);
-      joining.hide?.(false); joining.status("online");
-      const next = realm.nextHello(), ack = await new Promise((res) => realm.cmd("found", pick, res));
-      if (!ack.ok) { toast(ack.error || "The house could not be founded"); continue; }
-      await next;
-    }
   }
   // banners first: the player's arms (and the enemy's contrasting ones) colour everything
   const realmBanner = (t) => { const id = realm.hello.teams?.find((q) => q.id === t)?.banner; return id == null ? BANNERS[t % BANNERS.length] : bannerById(id); };
   const myTeam = REALM ? realm.hello.you.team : 0;
-  const mine = REALM ? (realm.hello.you.banner != null ? bannerById(realm.hello.you.banner) : realmBanner(myTeam)) : params.has("shot") || params.has("bench") || params.has("banner") ? bannerById(+params.get("banner")) : params.get("mode") === "ranked" && rankedBanner() ? rankedBanner() : await chooseBanner(document.querySelector("#modal")); // (?banner=: already chosen — the pitched-battle button carries it over)
+  const mine = mission ? bannerById(CROWNS[mission.player].banner) : lesson ? bannerById(0) : REALM ? (realm.hello.you.banner != null ? bannerById(realm.hello.you.banner) : realmBanner(myTeam)) : params.has("shot") || params.has("bench") || params.has("banner") ? bannerById(+params.get("banner")) : params.get("mode") === "ranked" && rankedBanner() ? rankedBanner() : await chooseBanner(document.querySelector("#modal")); // (?banner=: already chosen — the pitched-battle button carries it over)
+  if (!REALM && !params.has("banner") && !params.has("shot") && !params.has("bench")) {
+    params.set("banner", mine.id);
+    history.replaceState(null, "", location.pathname + "?" + params);
+  }
+  const newMatch = mode => {
+    const query = new URLSearchParams({ mode, era: ERA, map: pickedMapId(), banner: mine.id });
+    location.href = location.pathname + "?" + query;
+  };
   // the realm's mirror swaps our team with team 0 (js/realm/client.js): mirror index → the house's real team
   const rawOf = (m) => (REALM ? (m === 0 ? myTeam : m === myTeam ? 0 : m) : m);
-  const theirs = REALM ? realmBanner(rawOf(1)) : enemyBannerFor(mine);
+  const theirs = mission ? bannerById(CROWNS[mission.foe].banner) : lesson ? bannerById(1) : REALM ? realmBanner(rawOf(1)) : enemyBannerFor(mine);
   // the match: difficulty and the enemy lord's temper (headless checks: ?diff=0.7&edisp=aggressive, or ?demo=start to see the screen)
   const RANKED = params.get("mode") === "ranked"; // a pitched battle against the matchmaker's foe (js/ui/ranked.js)
   const BATTLE = params.get("mode") === "battle" || RANKED; // a pitched battle only: two armies drawn up, no towns to run
@@ -186,14 +189,16 @@ async function boot() {
   const MAP_DIR = REALM && realm.hello.map ? realm.hello.map : pickedMapDir();
   showLoading(REALM && realm.hello.map ? null : pickedMapInfo().name); loadingStart(); await new Promise((r) => setTimeout(r, 30)); // let the screen paint before the heavy work
   try { map = REALM && realm.hello.world ? await streamMap(MAP_DIR, { fetcher: fetch }) : null; } catch (e) { console.error("the world does not stream", e); }
-  if (!map) try { map = await loadMap(MAP_DIR, fetch, { farmland: BATTLE || SIEGE || !!LIVE }); } catch { map = placeholderMap(); }
+  if (!map) map = await loadMap(MAP_DIR, fetch, { farmland: BATTLE || SIEGE || !!LIVE });
   const RM = map.core || map; // the square the terrain mesh and its textures cover (the big world draws the rest: js/render/worldstream.js) // (a battle or a siege keeps the painted crops: cover; the world is grass — js/sim/map.js)
   loadingStep("map"); loadingStep("land");
   // ---- a pitched battle: the field, the hosts, the day (the setup screen, a replay of the last one, or ?scenario= for checks)
   let bcfg = null;
   if (BATTLE) {
     const settle0 = await fetch(`${MAP_DIR}/settlements.json`).then((r) => r.ok ? r.json() : null).catch(() => null);
-    bcfg = await battleConfig(map, banners, makePlaces(map, settle0, ERA), ERA);
+    const fieldPlaces = makePlaces(map, settle0, ERA);
+    bcfg = lesson ? fordConfig(fieldPlaces) : mission ? missionConfig(mission, fieldPlaces)
+      : await battleConfig(map, banners, fieldPlaces, ERA);
     prepareField(map, bcfg);
     setup.disposition = bcfg.sides.find((d) => d.ai)?.temper || setup.disposition; setup.hidden = !!bcfg.sides.find((d) => d.ai)?.hidden;
   }
@@ -245,7 +250,7 @@ async function boot() {
     w.plans = []; w.mapRoads = settle?.roads || []; // (the roads: the siting preview keeps buildings off them, as the server does)
     for (let t = w.teams.length; t < banners.length; t++) w.teams.push({ id: t, name: `team ${t + 1}`, res: {} });
     for (const T of w.teams) { T.store ||= {}; T.census ||= { inTraining: 0 }; T.dependants ??= 0; T.squires ??= 0; }
-    mirror = makeMirror(realm, w, V, { myTeam, onChron: (L) => chronIn(L), onPlayers: (p) => realmUI?.players(p), onState: (o) => { if (o.house) realmHouse(o.house); if (o.teams) realm.hello.teams = o.teams; } });
+    mirror = makeMirror(realm, w, V, { myTeam, onChron: (L) => chronIn(L), onState: (o) => { if (o.teams) realm.hello.teams = o.teams; } });
     realm.attach(mirror);
     if (LIVE) { const F = realm.hello.live?.field, z = F?.zones?.[F.side]; w.teams[0].town = z ? { x: z.cx, y: z.cy } : { x: map.size / 2, y: map.size / 2 }; w.teams[0].hq = { ...w.teams[0].town }; } // (a live battle: no keep — your ground)
     for (let k = 0; k < 150 && !w.teams[0].town; k++) await new Promise((r) => setTimeout(r, 100)); // (the first full state)
@@ -545,16 +550,6 @@ async function boot() {
   }
   else if (battle) chron.add(`${bcfg.name}${bcfg.scenario ? ", " + bcfg.scenario.year : ""}. ${cap(battle.names.lord(1 - PLAYER))} is ${setup.hidden ? "a man you have yet to measure" : "a " + (DISPOSITIONS[setup.disposition]?.name || setup.disposition)}.`, { x: bcfg.site.x, y: bcfg.site.y });
   else if (siege) chron.add(`${siege.cfg.name}. ${siege.att === PLAYER ? "You lay siege to it" : "You hold it"} with ${siege.roster.start[PLAYER]} men against ${siege.roster.start[1 - PLAYER]}.`, { x: siege.castle.x, y: siege.castle.y });
-  else if (REALM) { // the realm's own chronicle (written by the server) fills the log; the HUD card; what happened while away
-    const H0 = w.teams[PLAYER].town, c0 = realmClock(w.econ);
-    chron.add(`${realm.hello.you.name || "You"} ride${realm.hello.you.name ? "s" : ""} into the realm: day ${c0.day}, ${c0.season.toLowerCase()}.`, { x: H0.x, y: H0.y });
-    chronIn = (L) => { if (L.toast) toast(L.text); logEv(L.text, { ...(Number.isFinite(L.x) ? { x: L.x, y: L.y } : {}), tone: L.tone }); };
-    for (const L of chronQ.splice(0)) chronIn(L);
-    realmUI = makeRealmUI({ hud: $("#hud"), hello: realm.hello, w, myTeam, realm });
-    realmUI.connection(realm.status);
-    realmHouse(realm.hello.you.house);
-    { const card = $("#realmcard"); if (card) lettersButton(card, () => mirror.letters, { dayOf: (L) => `day ${realmClock({ doy: L.doy, startDoy: w.econ.startDoy }).day}` }); } // (the letters couriers have brought: js/ui/courier.js)
-  }
   else { const H0 = w.teams[PLAYER].town; chron.add(`The campaign opens. The lord of ${places.townName(1)} is ${setup.hidden ? "a man you have yet to measure" : "a " + (DISPOSITIONS[setup.disposition]?.name || setup.disposition)}.`, { x: H0.x, y: H0.y }); }
   for (const [t, o] of early.splice(0)) chron.add(t, o);
   const spellfx = makeSpellFx(scene, map);
@@ -568,9 +563,9 @@ async function boot() {
   const viewBtns = document.querySelectorAll("[data-view]");
   viewBtns.forEach((b) => b.onclick = () => camera.setView(+b.dataset.view));
   camera.onViewChange(() => viewBtns.forEach((b) => b.classList.toggle("on", +b.dataset.view === camera.st.view)));
-  // the Player's Handbook (bottom-left; F1 or ?): how to play, the town's growth, battle, beasts, the Realm — and the
+  // the Player's Handbook (bottom-left; F1 or ?): how to play, the town's growth, battle, beasts, Kingdoms — and the
   // settings (quality, mute, the views) beside the View panel's own (js/ui/handbook.js). It never pauses anything.
-  const handbook = makeHandbook({ realm: REALM, toast: (m) => toast(m), settings: {
+  const handbook = makeHandbook({ toast: (m) => toast(m), settings: {
     quality: { get: () => Q.name, set: (n) => document.querySelector(`#overlays [data-quality="${n}"]`)?.click() },
     sound: audio.engine ? { muted: () => !!audio.engine.settings.muted, setMuted: (m) => { if (!!audio.engine.settings.muted !== m) document.querySelector("#overlays .hgsndb button")?.click(); } } : null,
     views: [...viewBtns].map((b) => ({ id: b.dataset.view, name: b.textContent.trim() })), setView: (id) => camera.setView(+id) } });
@@ -589,10 +584,18 @@ async function boot() {
   { const T0 = w.teams[PLAYER].town; camera.focus(T0.x + 60, T0.y + 40); } // open on our own town
   if (battle) { // look from behind your own ground toward the enemy's
     const z = battle.zones[battle.sideOf(PLAYER)], at = { x: z.cx + Math.cos(z.face) * 190, y: z.cy + Math.sin(z.face) * 190 };
-    camera.focus(at.x, at.y); camera.setView(1); camera.st.yaw = z.face - Math.PI / 2; camera.goal.dist = camera.st.dist = 1050;
+    camera.focus(at.x, at.y); camera.setView(1); camera.st.yaw = z.face - Math.PI / 2; camera.goal.dist = camera.st.dist = lesson ? 405 : mission ? 720 : 1050;
     for (const sel of ["#res", "#buildbtn"]) { const el = document.querySelector(sel); if (el) el.style.display = "none"; }
     document.querySelectorAll("#topbar button").forEach((b) => { if (/Build|Spells|Research/.test(b.textContent)) b.style.display = "none"; });
     document.body.classList.add("battle-mode");
+    if (lesson) document.body.classList.add("ford");
+    if (mission || lesson) {
+      const link = document.createElement("a");
+      link.href = mission ? "./play.html?kingdom" : "./play.html";
+      link.textContent = mission ? "War council" : "Main menu";
+      link.className = "field-home";
+      $("#topbar .brand").replaceChildren(link);
+    }
   }
   if (atParam) { const [ax, ay] = atParam.split(",").map(Number); camera.focus(ax, ay); camera.st.yaw = +(params.get("yaw") || 0); }
 
@@ -615,7 +618,7 @@ async function boot() {
   }
   overlays = makeOverlays({ w, terr, camera, selected, groundAt, canvas });
   // a pitched battle's commander carries a purse of power into the field (ranked buys its charges in the camp instead)
-  if (BATTLE && !RANKED) powerBar({ w, era: w.era, PLAYER, canvas, groundAt, toast: (m) => toast(m), phase: () => battle?.phase });
+  if (BATTLE && !RANKED && !lesson && !mission) powerBar({ w, era: w.era, PLAYER, canvas, groundAt, toast: (m) => toast(m), phase: () => battle?.phase });
   const proj = new THREE.Vector3();
   function toScreen(x, y, lift = 1.5) {
     proj.set(x, map.h(x, y) + lift, -y).project(camera.cam);
@@ -1198,6 +1201,7 @@ async function boot() {
   function drawLabels() {
     occFrame++;
     let n = 0;
+    const labelBoxes = [];
     groupsCache = computeGroups(w, (w.castles?.length || w.townWalls?.edges.length) && w.castleLevelH ? w.castleLevelH : null); // (g.h: the men's height — a wall-walk, a tower top)
     for (const g of groupsCache) {
       if (g.team !== PLAYER && V.teams[PLAYER][visIdx(V, g.x, g.y)] !== 2) continue;
@@ -1221,10 +1225,22 @@ async function boot() {
           + (scat ? `<span class="st" title="Out of their ranks: give any order (or U, form up) to re-form them">scattered</span>` : "")
           + (eta >= 0 ? `<span class="porder" title="An order is on its way (${po.channel})">${po.channel === "rider" ? "✉" : po.channel === "horn" ? "📯" : "🗣"} ${eta}s</span>` : "");
       }
-      el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${(p.y - 20).toFixed(1)}px, 0) translate(-50%, -50%)`; el.hidden = false; n++;
+      el.hidden = false; n++;
       const occ = labelBehindStone(g); if (el._occ !== occ) { el._occ = occ; el.style.opacity = occ ? "0.4" : ""; } // (men behind a castle's masonry: their label is dimmed, not hung on the stone as if it were theirs)
       if (el._wk !== el._k) { el._wk = el._k; el._hw = el.offsetWidth / 2; el._hh = el.offsetHeight / 2; } // (measured when its content changes: the click picks a label by its real box)
-      g._lab = [p.x, p.y - 20, el._hw, el._hh]; g._shown = true;
+      let y = p.y - 20;
+      if (battle || siege) {
+        const overlaps = cy => labelBoxes.some(([cx, by, hw, hh]) =>
+          Math.abs(p.x - cx) < hw + el._hw + 4 && Math.abs(cy - by) < hh + el._hh + 3);
+        const stride = 2 * el._hh + 4;
+        for (const shift of [0,-1,1,-2,2,-3,3]) {
+          const cy = p.y - 20 + shift * stride;
+          if (cy > el._hh + 34 && cy < innerHeight - el._hh && !overlaps(cy)) { y = cy; break; }
+        }
+        labelBoxes.push([p.x, y, el._hw, el._hh]);
+      }
+      el.style.transform = "translate3d(" + p.x.toFixed(1) + "px," + y.toFixed(1) + "px,0) translate(-50%,-50%)";
+      g._lab = [p.x, y, el._hw, el._hh]; g._shown = true;
       const hov = g.team !== PLAYER && g.gid === clickUI.hoverGid(); if (el._hov !== hov) { el._hov = hov; el.classList.toggle("hov", hov); }
     }
     for (let k = n; k < pool.length; k++) pool[k].hidden = true;
@@ -1252,7 +1268,7 @@ async function boot() {
     const dt = Math.min(0.25, (now - last) / 1000); last = now; if (!benchFreeze && !battle?.frozen && !siege?.frozen && !REALM) acc += dt;
     while (acc >= TICK) { step(w); for (const G of generals) generalThink(w, G); if (reeve) reeveThink(w, reeve); acc -= TICK; }
     if (REALM) { // (the realm: no sim, the mirror slides every man toward the server's last word)
-      mirror.frame(now); realmUI?.frame();
+      mirror.frame(now);
       if (now - (realm.viewT || 0) > 1000) { realm.viewT = now; realm.send({ t: "view", x: Math.round(camera.st.tx), y: Math.round(camera.st.ty), r: Math.round(Math.max(700, camera.st.dist * 2.5)) }); } // (men near where you look come at 5 Hz, the rest at 1 Hz)
     }
     if (V.dirty) { V.dirty = false; fogUpload(V.teams[PLAYER]); fogTex.needsUpdate = true; }
@@ -1689,21 +1705,52 @@ async function boot() {
     if (RANKED && bcfg.ranked) RK.battleKit({ w, cfg: bcfg, battle, PLAYER, scene, map, camera, canvas, groundAt, toast }); // (skills, the foe's spells, your spell bar, the arena: js/ui/ranked.js)
     const seenAt = (x, y) => canSee(V, PLAYER, x, y);
     let ended = false, deploy = null;
+    let recorded = false;
+    const saveVerdict = () => {
+      if (!mission || recorded || !battle.rec.outcome) return;
+      try {
+        recorded = reportMission(mission, battle.rec) || !currentMission(mission.key);
+      } catch { toast("Could not save the verdict. Free site storage and retry from the report."); }
+    };
+    const leaveField = () => {
+      if (mission) {
+        saveVerdict();
+        if (!recorded) return;
+        location.href = "./play.html?kingdom";
+      } else if (lesson) location.href = "./play.html?kingdom";
+      else {
+        try { sessionStorage.removeItem("hg.again"); } catch {}
+        newMatch(RANKED ? "ranked" : "battle");
+      }
+    };
     const reckon = () => {
       if (!battle.rec.outcome) battle.rec.outcome = { winner: -1, loser: -1, why: "the fighting was broken off", t: w.time - battle.rec.t0 };
       battle.rec.finalise();
-      const win = battle.rec.outcome.winner, R = surveyField(map, bcfg.site, bcfg.axis), riseT = [0, 0];
+      const win = battle.rec.outcome.winner, R = surveyField(map, bcfg.site, bcfg.axis, bcfg.field), riseT = [0, 0];
       riseT[battle.teamOf(0)] = R.rise[0]; riseT[battle.teamOf(1)] = R.rise[1];
       const story = tellBattle(w, battle.rec, { names: battle.names, weather: bcfg.weather, tod: bcfg.tod, windFrom: bcfg.windFrom, where: battle.names.place(bcfg.site.x, bcfg.site.y), rise: riseT, objective: !!(bcfg.objectives && Object.keys(bcfg.objectives).length),
         ground: win >= 0 ? groundSentence(R, battle.sideOf(win), win, 1 - win, battle.names) : "" });
       document.querySelector("#battleend")?.remove();
-      showAftermath($("#modal"), { w, battle, story, map, onClose: () => {}, onAgain: () => { if (RANKED) { location.href = location.pathname + "?mode=ranked" + (ERA === DEFAULT_ERA ? "" : "&era=" + ERA); return; } again(bcfg); location.reload(); }, onNew: () => { try { sessionStorage.removeItem("hg.again"); } catch { } location.href = location.pathname + (RANKED ? "?mode=ranked" : "?mode=battle&banner=" + mine.id); } });
-      if (RANKED && bcfg.ranked && !bcfg.ranked.sent) { bcfg.ranked.sent = true; RK.reportResult(bcfg, win, PLAYER, styleWatch?.style || null); }
+      saveVerdict();
+      showAftermath($("#modal"), { w, battle, story, map, onClose: () => {},
+        onAgain: () => {
+          if (RANKED) return newMatch("ranked");
+          if (mission) return leaveField();
+          if (!lesson) again(bcfg);
+          location.reload();
+        }, onNew: leaveField });
+      if (lesson || mission) {
+        const next = $("#modal [data-new]");
+        next.textContent = mission ? (recorded ? "War council" : "Retry saving") : "Join a kingdom";
+        if (mission) $("#modal [data-again]").hidden = true;
+      }
+      if (RANKED && bcfg.ranked && !bcfg.ranked.resultBox) { RK.reportResult(bcfg, win, PLAYER, styleWatch?.style || null); }
     };
     battle.reckon = reckon;
     makeMoments(battle, { camera, log: logEv, ping: (x, y) => markers.ping(x, y), seen: seenAt, PLAYER, onEnd: (O) => {
       if (ended) return; ended = true;
-      if (RANKED && bcfg.ranked && !bcfg.ranked.sent) { bcfg.ranked.sent = true; RK.reportResult(bcfg, O.winner, PLAYER, styleWatch?.style || null); } // (sent the moment the field is decided)
+      saveVerdict();
+      if (RANKED && bcfg.ranked && !bcfg.ranked.resultBox) { RK.reportResult(bcfg, O.winner, PLAYER, styleWatch?.style || null); } // (sent the moment the field is decided)
       const won = O.winner === PLAYER, draw = O.winner < 0, card = document.createElement("div"); card.id = "battleend"; card.className = draw ? "draw" : won ? "won" : "lost";
       card.innerHTML = `<div class="be-k">${draw ? "Nightfall" : won ? "Victory" : "Defeat"}</div><div class="be-t">${draw ? "Both hosts draw off in the dark" : `${cap(battle.names.side(O.winner))} hold the field`}</div><div class="be-b"><button data-reckon class="on">The reckoning</button><button data-watch>Watch the field</button></div>`;
       document.querySelector("#hud").append(card);
@@ -1711,14 +1758,18 @@ async function boot() {
       card.querySelector("[data-reckon]").onclick = () => { clearTimeout(auto); reckon(); };
       card.querySelector("[data-watch]").onclick = () => { clearTimeout(auto); card.querySelector("[data-watch]").remove(); };
     } });
-    const advance = () => { deploy = null; battle.advance(); toast("The trumpets sound the advance!"); };
+    const advance = () => {
+      deploy = null; battle.advance();
+      toast(lesson ? "Hold for three minutes. Tab lets you ride with the line." : "The trumpets sound the advance!");
+    };
     if (params.has("shot") && !params.has("deploy") && !params.has("setup")) advance();
     else {
       // Your lord draws up with your men (the owner, 2026-10-29): he stands at the back of your ground with his household,
       // a company like the others to be dragged, faced and formed, and "Take the field" becomes his view.
       const side = battle.sideOf(PLAYER), z = battle.zones[side];
-      if (z && !(w.avatar && !w.avatar.outcome)) { const u = lordToZone(w, PLAYER, z); if (u) { battle.units[side].push(u); lordUI?.refresh(); } }
-      deploy = makeDeploy(w, battle, { canvas, camera, groundAt, toScreen, terr, ovTex, V, selected, refreshSel: () => {}, toast,
+      if (z && !(w.avatar && !w.avatar.outcome)) { const u = lordToZone(w, PLAYER, z); if (u) { battle.units[side].push(u); battle.rec.enrol(); battle.updateBar(); lordUI?.refresh(); } }
+      const guide = lesson ? prepareLesson(w, battle) : null;
+      deploy = makeDeploy(w, battle, { canvas, camera, groundAt, toScreen, terr, ovTex, V, selected, guide, refreshSel: () => {}, toast,
       refreshVision: () => { const e = V.every; V.every = 1; updateVision(w, V, map.canopyGrid ? map.canopy : null); V.every = e; }, onAdvance: advance });
     }
     battle.deploy = () => deploy;
@@ -1732,7 +1783,7 @@ async function boot() {
   }
   // (&manual: the page draws only when told to — window.HGframe(ms) advances a clock of its own by ms and draws one frame,
   // so a capture is the same whatever the machine's speed: tools/motion-shots.mjs)
-  if (params.has("shot") && params.has("manual")) { let t = last; window.HGframe = (ms) => frame((t += ms)); }
+  if (params.has("shot") && params.has("manual")) { let t = last; window.advanceTime = window.HGframe = (ms) => frame((t += ms)); }
   else if (params.has("shot")) setInterval(() => frame(performance.now()), 60); // headless checks get real frames
   else {
     requestAnimationFrame(frame);
@@ -1757,8 +1808,6 @@ async function boot() {
           .then(() => modelsRibbon(null));
       });
   }
-  // the realm: what happened in your lands while you were away (the team's chronicle, hello.away), once, on joining
-  if (REALM && !LIVE && !params.has("noaway")) setTimeout(() => { if ($("#modal").hidden && !fellShown) showAway($("#modal"), (realm.hello.away || []).map((L) => ({ ...L, date: Number.isFinite(L.t) ? ago((realm.hello.tick - L.t) * TICK) : "" })), { name: realm.hello.you.name, onJump: (x, y) => camera.focus(x, y) }); }, params.has("shot") ? 1600 : 900);
   // HG.bench(sec): real frame intervals + GPU-inclusive render time (gl.finish) for perf checks
   const bench = (sec = 5) => new Promise((res) => {
     const gl = renderer.getContext(), iv = [], rt = []; let t0 = performance.now(), last = t0;
@@ -1771,7 +1820,17 @@ async function boot() {
   if (battle?.live) liveUI();
   else if (battle) battleUI();
   if (siege) siegeUI(w, siege, { camera, canvas, groundAt, toScreen, selected, refreshSel, toast, log: logEv, ping: (x, y) => markers.ping(x, y), lordUI, seen: (x, y) => canSee(V, PLAYER, x, y),
-    onNew: () => { location.href = location.pathname + "?mode=siege&banner=" + mine.id + (ERA === DEFAULT_ERA ? "" : "&era=" + ERA); }, onAgain: () => { try { sessionStorage.setItem("hg.siegeAgain", JSON.stringify(scfg)); } catch { /* private mode */ } location.reload(); } });
+    onNew: () => { newMatch("siege"); }, onAgain: () => { try { sessionStorage.setItem("hg.siegeAgain", JSON.stringify({ ...scfg, replayMap: pickedMapId(), era: ERA })); } catch { /* private mode */ } location.reload(); } });
+  // Compact, read-only snapshot for local battle tests. Never expose the opposing roster in live games.
+  if (BATTLE && !RANKED) window.render_game_to_text = () => JSON.stringify({
+    phase: battle.phase, war: ERA, field: bcfg.name, map: pickedMapId(),
+    seconds: Math.floor(w.time - battle.rec.t0), winner: battle.rec.outcome?.winner ?? null,
+    coordinates: "metres east and north of the southwest corner",
+    companies: battle.units[battle.sideOf(PLAYER)].map(u => ({
+      id:u.id, arm:u.arm, x:Math.round(u.ax), y:Math.round(u.ay), strength:u.members.length,
+      selected:selected.has(u.id), order:u.order?.kind
+    }))
+  });
   window.HG = { w, V, camera, worldStream, selected, clickUI, groups: () => groupsCache, openOrdersAt, lordUI, cmdKeys, setOverlay, figures, laborR, bench, benchView, props, flora, renderer, battle, castles, siege, realm, mirror, cmds, toScreen, groundAt, handbook, worldMap, fieldDraw, settling, siteUI, townsUI, curTown: () => curTown, townGround, townsOnGround, surfPaint: () => surfPaint }; document.title = "HIGHGROUND · " + (map.meta?.name || "map"); // debug handle for headless checks
 }
 
@@ -1780,12 +1839,12 @@ const ago = (sec) => sec < 90 ? "just now" : sec < 5400 ? `${Math.round(sec / 60
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 // ---- the battle's configuration: the one to fight again, ?scenario=/?site= for headless checks, or the setup screen
-function again(cfg) { try { sessionStorage.setItem("hg.again", JSON.stringify(cfg.kind === "scenario" ? { kind: "scenario", id: cfg.id, playerSide: cfg.playerSide, follow: cfg.follow } : { ...cfg, _tweaks: undefined, scenario: undefined })); } catch { /* private mode */ } }
+function again(cfg) { const replayMap = pickedMapId(); try { sessionStorage.setItem("hg.again", JSON.stringify(cfg.kind === "scenario" ? { kind: "scenario", replayMap, id: cfg.id, playerSide: cfg.playerSide, follow: cfg.follow } : { ...cfg, replayMap, _tweaks: undefined, scenario: undefined })); } catch { /* private mode */ } }
 // ---- the siege's configuration: the one to fight again, ?castle=hill|concentric|river[&side=defend][&force=small|strong|great]
 // [&season=][&provision=][&relief] for headless checks, or the setup screen
 async function siegeCfg(map, banners, places, castleApi, era = DEFAULT_ERA) {
   let again0 = null; try { again0 = JSON.parse(sessionStorage.getItem("hg.siegeAgain") || "null"); sessionStorage.removeItem("hg.siegeAgain"); } catch { /* ignore */ }
-  if (again0) return again0;
+  if (again0 && again0.replayMap === pickedMapId() && again0.era === era) return again0;
   const P = new URLSearchParams(location.search), layout = P.get("castle");
   if (layout && !P.has("setup")) { const F = SIEGE_FORCES[P.get("force") || "strong"] || SIEGE_FORCES.strong; return siegeConfig({ castle: layout, site: siteFor(map, layout, castleApi), side: P.get("side") === "defend" ? "defend" : "attack", garrison: F.garrison, besiegers: F.besiegers, train: F.train, season: P.get("season") || "summer", provision: +(P.get("provision") || 45), relief: P.has("relief"), lord: !P.has("nolord"), weather: P.get("weather") || "clear", names: [places.townName(0), places.townName(1)], places }); }
   const ld = document.querySelector("#loading"); if (ld) ld.style.visibility = "hidden";
@@ -1800,9 +1859,9 @@ async function battleConfig(map, banners, places, era) {
     if (ld) ld.style.visibility = ""; return cfg;
   }
   let again0 = null; try { again0 = JSON.parse(sessionStorage.getItem("hg.again") || "null"); sessionStorage.removeItem("hg.again"); } catch { /* ignore */ }
-  if (again0) return again0.kind === "scenario" ? { ...scenarioConfig(map, again0.id, again0.playerSide), follow: again0.follow } : again0;
+  if (again0 && (again0.era || DEFAULT_ERA) === era && again0.replayMap === pickedMapId()) return again0.kind === "scenario" ? { ...scenarioConfig(map, again0.id, again0.playerSide), follow: again0.follow } : again0;
   const names = [places.townName(0), places.townName(1)];
-  if (params.has("scenario") && SCENARIOS[params.get("scenario")] && !params.has("setup")) return scenarioConfig(map, params.get("scenario"), params.has("side") ? +params.get("side") : null);
+  if (era === DEFAULT_ERA && params.has("scenario") && SCENARIOS[params.get("scenario")] && !params.has("setup")) return scenarioConfig(map, params.get("scenario"), params.has("side") ? +params.get("side") : null);
   if (params.has("shot") && !params.has("setup")) {
     const site = params.has("site") ? (([x, y]) => ({ x, y }))(params.get("site").split(",").map(Number)) : { x: 800, y: 1600 };
     // ?era=ardennes: the same shot in another war (the war the menu would have chosen, or the one asked for)

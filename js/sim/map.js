@@ -124,21 +124,36 @@ export async function loadMap(base, fetcher = fetch, { farmland = false, world =
   const T = await import("./tiles.js");
   const W = globalThis.process?.env?.HG_FLAT_MAP ? null : await T.loadWorldIndex(base, fetcher);
   let height, res, surface = null, surfaceKeys = meta.surfaceKeys || [], waterDepth = null, canopy = null, size = meta.size_m ?? meta.size, x0 = 0, y0 = 0, vegetation = null;
-  if (W) {
-    const A = await T.assembleTiles(base, W, world ? [0, 0, W.tiles[0] - 1, W.tiles[1] - 1] : W.core.tiles, fetcher);
+  let A;
+  if (W) try {
+    A = await T.assembleTiles(base, W, world ? [0, 0, W.tiles[0] - 1, W.tiles[1] - 1] : W.core.tiles, fetcher);
+    if (!world && (A.res !== meta.res || A.size !== size || A.x0 !== 0 || A.y0 !== 0)) throw new Error("Wrong core map");
+  } catch (error) {
+    if (world) throw error;
+    // Never splice a missing square into the field. Load the same map in full.
+    A = null;
+  }
+  if (A) {
     ({ height, res, surface, canopy, size, x0, y0 } = A); waterDepth = A.water; surfaceKeys = W.surfaceKeys;
     vegetation = { version: 1, coords: "world metres, x east, y north; rot = radians about +z; scale = uniform multiplier", assets: W.vegAssetPaths || {}, instances: A.veg };
     if (world) Object.assign(meta, { size_m: size, res, origin_m: [x0, y0], world: { x0, y0, size, core: W.core }, features: [...meta.features || [], ...W.features || []] });
   } else {
-    height = new Float32Array(await (await fetcher(`${base}/height.f32`)).arrayBuffer());
-    res = meta.res ?? Math.round(Math.sqrt(height.length));
-    try {
-      const sb = await fetcher(`${base}/surface.u8`); if (sb.ok) surface = new Uint8Array(await sb.arrayBuffer());
-    } catch { /* optional */ }
-    try {
-      const wb = await fetcher(`${base}/water.f32`); if (wb.ok) waterDepth = new Float32Array(await wb.arrayBuffer());
-    } catch { /* optional */ }
-    try { const cb = await fetcher(`${base}/canopy.u8`); if (cb.ok) canopy = new Uint8Array(await cb.arrayBuffer()); } catch { /* optional */ }
+    res = meta.res;
+    async function grid(name, Type) {
+      const r = await fetcher(base + "/" + name);
+      if (!r.ok) throw new Error("Could not load " + name + ". Please retry.");
+      const grid = new Type(await r.arrayBuffer());
+      if (grid.length !== res * res) throw new Error("Incomplete " + name + ". Please retry.");
+      return grid;
+    }
+    [height, surface, waterDepth, canopy] = await Promise.all([
+      grid("height.f32", Float32Array), grid("surface.u8", Uint8Array),
+      grid("water.f32", Float32Array), grid("canopy.u8", Uint8Array)
+    ]);
+    if (W) {
+      const r = await fetcher(base + "/vegetation.json");
+      if (!r.ok || !Array.isArray((vegetation = await r.json()).instances)) throw new Error("Incomplete woodland. Please retry.");
+    }
   }
   // the core square of a big world (the Vale, at grid (ci, cj)): read exactly as the square alone is — its grass, its land
   const core = W && world ? { i0: Math.round(-x0 / (size / (res - 1))), j0: Math.round(-y0 / (size / (res - 1))), n: Math.round(W.core.size / (size / (res - 1))) + 1 } : null;

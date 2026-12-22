@@ -242,7 +242,7 @@ export function makeRecorder(w, ctx) {
     // the objectives of the day
     if (loser < 0 && ob.bridgehead) {
       const bh = ob.bridgehead, n = acrossCount(bh);
-      if (n >= bh.men) { bh.heldSince ??= t; if (t - bh.heldSince >= bh.secs) { loser = 1 - bh.team; why = `${names.side(bh.team)} held a bridgehead of ${n} men across the river`; } }
+      if (n >= bh.men) { bh.heldSince ??= t; if (t - bh.heldSince >= bh.secs) { loser = 1 - bh.team; why = `${names.side(bh.team)} held ${n} men ${bh.line ? "behind the enemy line" : "across the river"}`; } }
       else bh.heldSince = undefined;
     }
     if (loser < 0 && ob.timeLimit && t >= ob.timeLimit.secs) {
@@ -259,6 +259,7 @@ export function makeRecorder(w, ctx) {
     for (const tm of [0, 1]) { const st = strength(tm); rec.cas[tm].fled = st.fled; rec.cas[tm].standing = st.fight; }
     snapshot(T());
   };
+  rec.enrol = enrol;
   enrol();
   return rec;
 }

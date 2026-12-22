@@ -50,7 +50,7 @@ export function decisiveFactor(w, rec, ctx) {
   if (knStart > 20 && winPike > 60 && loseKn / knStart > 0.35) cand.push({ key: "hedge", v: 1.3 + loseKn / knStart, text: `The spears of ${N.side(win)} broke ${poss(N.side(lose))} horse: ${loseKn} of ${knStart} riders came down against a hedge of points that no horse would face.` });
   if (rec.stats.refuseObstacle[lose] > 10) cand.push({ key: "stakes", v: 1.1, text: `The stakes and ditches turned ${poss(N.side(lose))} horse: their charges broke up on the works before they touched the line.` });
   const rout = (L.byCause.rout || 0) / dead;
-  if (rout > 0.35 && L.byCause.rout >= 10) cand.push({ key: "rout", v: rout * 1.8, text: `Most of ${poss(N.side(lose))} dead fell in the rout, cut down from behind as they ran — the fighting itself had been closer than the count suggests.` });
+  if (rout > 0.35 && L.byCause.rout >= 10) cand.push({ key: "rout", v: rout * 1.8, text: `${L.byCause.rout} of ${poss(N.side(lose))} ${dead} dead fell in the rout, cut down from behind as they ran — the fighting itself had been closer than the count suggests.` });
   const rise = ctx.rise ? ctx.rise[win] - ctx.rise[lose] : 0;
   if (rise > 6) cand.push({ key: "height", v: 0.9 + rise / 30, text: `The ground chose the winner: ${N.side(lose)} came up a ${Math.round(rise)} m slope, blown and ragged, against a line that had only to stand.` });
   if (ctx.objective && O.why && /bridgehead|night/.test(O.why)) cand.push({ key: "objective", v: 1.5, text: `${cap(N.side(win))} did what the day required of them: ${O.why}.` });

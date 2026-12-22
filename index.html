@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HIGHGROUND</title>
+<script>
+  // Keep old bookmarks useful. Campaign now has its own explicit mode.
+  const route = new URLSearchParams(location.search);
+  if (route.has("realm") || route.get("mode") === "kingdom") location.replace("./play.html?kingdom");
+  else if (!location.search) location.replace("./play.html");
+</script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
 <link rel="stylesheet" href="css/style.css">
