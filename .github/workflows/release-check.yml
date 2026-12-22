@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [gh-pages]
   push:
-    branches: [gh-pages, "codex/kingdoms-and-battle-fixes"]
+    branches: [gh-pages]
   workflow_dispatch:
 permissions:
   contents: read

@@ -8,9 +8,15 @@ try {
   const page = await browser.newPage({viewport:{width:1280,height:720}});
   const errors = [];
   page.on("pageerror", err => { errors.push(err.message); console.error(err); });
+  page.on("console", msg => {
+    if (msg.type() === "error" && msg.text().includes("boot failed")) console.error(msg.text());
+  });
   page.setDefaultTimeout(120000);
   await mkdir("screens", {recursive:true});
-  const capture = name => page.screenshot({path:"screens/"+name+".png",fullPage:true});
+  const capture = async name => {
+    console.log("Checking", name);
+    await page.screenshot({path:"screens/"+name+".png",fullPage:true});
+  };
   const visible = sel => page.locator(sel).first().waitFor({state:"visible"});
   const loaded = async () => {
     await visible("#deploybar");
@@ -40,7 +46,8 @@ try {
   await loaded();
   await separate("#deploypanel","#deploybar");
   await separate("#deploypanel","#scoutpanel");
-  await separate("#scoutpanel",".pw-bar");
+  // The lesson has no powers. Check the actual powers bar during a custom battle below.
+  assert.equal(await page.locator(".pw-bar").count(),0);
   await page.locator("[data-lesson]").click();
   await page.locator("[data-lesson]").click();
   await visible("[data-advance]");
@@ -67,7 +74,13 @@ try {
   const state = JSON.parse(await page.evaluate(()=>window.render_game_to_text()));
   assert.equal(state.war,"ardennes");
   assert.equal(state.map,"grimetdale");
+  await visible("#scoutpanel");
+  assert.equal(await page.locator(".pw-bar").count(),1);
+  assert.equal(await page.locator(".pw-bar").isVisible(),false);
   await capture("random-ardennes");
+  await page.locator("[data-advance]").click();
+  await visible(".pw-bar");
+  await separate("#chron",".pw-bar");
   assert.deepEqual(errors,[]);
 } finally {
   await browser.close();
