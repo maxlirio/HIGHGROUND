@@ -133,6 +133,7 @@ try {
     await loaded();
     await separate("#deploypanel","#deploybar");
     await separate("#deploypanel","#scoutpanel");
+    await separate("#wmapbtn","#scoutpanel");
     // The lesson has no powers. Check the actual powers bar during a custom battle below.
     assert.equal(await page.locator(".pw-bar").count(),0);
     await page.locator(".preferences summary").click();
@@ -146,6 +147,8 @@ try {
     await page.locator("#deploybar").waitFor({state:"detached"});
     await page.locator("[data-ov=defensible]").click();
     await separate("#overlays","#chron");
+    await separate("#selbar","#selinfo");
+    await separate("#selbar","#chron");
     await capture("strong-ground");
     await page.keyboard.press("Tab");
     await visible("body.lordview");

@@ -141,3 +141,43 @@ body.entering :is(#hud,#view) { visibility:hidden; }
   .banners .bn:hover canvas { transform:none; }
   #loading { transition:none; }
 }
+
+/* The map is already in the View panel. Keep the floating duplicate off the scouts. */
+body.battle-mode:has(#deploybar) #wmapbtn { display:none; }
+body.battle-mode #selinfo { max-height:calc(100% - 64px); overflow:auto; }
+@media(min-width:901px) {
+  body.battle-mode {
+    --roster-width:clamp(260px,23vw,300px);
+    --log-width:min(316px,27vw);
+    --actions-left:calc(72px + var(--roster-width));
+    --actions-right:calc(24px + var(--log-width));
+  }
+  body.battle-mode #selinfo { width:var(--roster-width); }
+  body.battle-mode #chron { width:var(--log-width); }
+  body.battle-mode #selbar,body.battle-mode .pw-bar {
+    left:var(--actions-left); right:var(--actions-right); transform:none;
+    max-width:none; width:fit-content; margin-inline:auto; overflow-x:auto;
+  }
+  body.battle-mode #selbar {
+    width:auto; gap:8px; font:13px/1.35 var(--ui); max-height:56px; padding:6px 8px;
+  }
+  body.battle-mode #selbar > span { margin-right:auto; white-space:normal; overflow:auto; max-height:42px; }
+  body.battle-mode #selbar button { flex:none; }
+  body.battle-mode .pw-bar { max-width:calc(100% - var(--actions-left) - var(--actions-right)); }
+}
+@media(min-width:901px) and (max-width:1140px) {
+  body.battle-mode #selbar { justify-content:center; }
+  body.battle-mode #selbar > span:not(.led) { display:none; }
+}
+@media(max-width:900px) {
+  body.battle-mode #selbar {
+    left:10px; right:226px; transform:none; padding:6px;
+    max-height:75px; overflow:auto; justify-content:center; gap:6px;
+  }
+  body.battle-mode #selbar > span:not(.led) { display:none; }
+}
+@media(max-width:540px) {
+  body.battle-mode #selbar { right:10px; }
+  body.battle-mode:has(#selbar:not([hidden])) #overlays { top:130px; max-height:calc(50vh - 80px); }
+  body.battle-mode:has(#deploybar) #wmapbtn { display:grid; left:auto; right:12px; }
+}
