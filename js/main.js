@@ -1237,17 +1237,21 @@ async function boot() {
       const hunted = g.team !== PLAYER && selected.size && g.units.some((v) => [...selected].some((id) => { const u = w.units.get(id); return u && (u.fireAt === v.id || u.order?.target === v.id); }));
       const parts = [...g.counts].sort((a, b) => b[1] - a[1]);
       const lead = g.team === PLAYER ? cmd.badgeFor(g.units) : null;
+      // Keep the posture legible from the eagle view, even after the player selects another company.
+      const stance = g.team===PLAYER && g.units[0]?.stance && g.units.every(u=>u.stance===g.units[0].stance)
+        ? (g.units[0].stance==="ambush" ? "Hidden" : "Prone") : "";
       // an order on its way to these men: horn / rider icon with seconds to arrival
       const po = g.team === PLAYER ? g.units.map((u) => u.pendingOrder).find((o) => o && o.eta) : null;
       const eta = po ? Math.max(0, Math.ceil(po.eta - w.time)) : -1;
       // out of their ranks (a charge through them, a brawl): any order — or U, form up — re-forms them
       const scat = g.team === PLAYER && g.state !== "routing" && g.units.some((u) => u.disordered);
-      const key = `${g.team}|${parts.map(([a, c]) => a + ":" + c).join(",")}|${sel}|${g.state}|${lead ? lead.name + lead.delegated : ""}|${eta}|${hunted}|${scat}`;
+      const key = `${g.team}|${parts.map(([a, c]) => a + ":" + c).join(",")}|${sel}|${g.state}|${lead ? lead.name + lead.delegated : ""}|${eta}|${hunted}|${scat}|${stance}`;
       if (el._k !== key) {
         el._k = key; el.className = "glab" + (sel ? " sel" : "") + (hunted ? " hunted" : ""); el._hov = false;
         el.innerHTML = parts.map(([arm, c]) => `<span class="gpart"><span class="gbadge t${g.team}">${glyphSVG(arm >= 100 ? ((arm / 100) | 0) === 3 ? "strider" : "drake" : ARM_BY_ID[arm % 100].glyph)}</span><span>×${c}</span></span>`).join("")
           + (lead ? `<span class="glead${lead.delegated ? " on" : ""}" title="${lead.delegated ? `${lead.name} is commanding this battle` : `Led by ${lead.name}`}">${PENNANT}${lead.name.split(" ")[0]}</span>` : "")
           + (g.state !== "formed" ? `<span class="st">${g.state}</span>` : "")
+          + (stance ? `<span class="field-stance">${stance}</span>` : "")
           + (scat ? `<span class="st" title="Out of their ranks: give any order (or U, form up) to re-form them">scattered</span>` : "")
           + (eta >= 0 ? `<span class="porder" title="An order is on its way (${po.channel})">${po.channel === "rider" ? "✉" : po.channel === "horn" ? "📯" : "🗣"} ${eta}s</span>` : "");
       }

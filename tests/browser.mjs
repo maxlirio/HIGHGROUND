@@ -156,6 +156,8 @@ try {
   }
   if (fields) {
     await page.goto(root+"play.html?kingdom");
+    // Exercise the built-in low graphics preset on software WebGL runners.
+    await page.evaluate(()=>localStorage.setItem("hg.quality","low"));
     await visible("[data-join], [data-mission]");
     if (await page.locator("[data-join='0']").count()) await page.locator("[data-join='0']").click();
     await page.locator("[data-mission]").first().click();
@@ -208,6 +210,7 @@ try {
     await capture("strong-ground");
     await page.locator('[data-stance="prone"]').click();
     await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).companies.some(c=>c.selected && c.stance==="prone"));
+    await visible(".glab .field-stance");
     await capture("lie-low");
     await page.locator('[data-stance="hold"]').click();
     await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).companies.some(c=>c.selected && c.stance==="standing"));

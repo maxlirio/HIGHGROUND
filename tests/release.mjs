@@ -192,7 +192,7 @@ import { trials, inspect, intercept, resolveTrial } from "../js/sim/trials.js";
 import { makeMap } from "../js/sim/map.js";
 import { addUnit, issueOrder } from "../js/sim/world.js";
 import { eligible, settle, inCover } from "../js/sim/fieldcraft.js";
-import { flightTick, setFireMode } from "../js/sim/ballistics.js";
+import { fire, flightTick, setFireMode } from "../js/sim/ballistics.js";
 import { commandBattle } from "../js/sim/commander-ai.js";
 
 test("six fieldcraft puzzles have eight unambiguous orders, including a skyline visible only when standing",()=>{
@@ -298,4 +298,24 @@ test("archers hold fire on the march, wait for the rear files, and spring a rang
   issueOrder(w,[v.id],{immediate:true,kind:"move",x:97,y:128});
   step(w);
   assert.ok(!v.stance && v.moving);
+});
+
+test("flat rifle fire beyond aimed range clears a low target more often",()=>{
+  const shots=low=>{
+    const w=exercise(), a=company(w,0,"riflemen",60), b=company(w,1,"spearmen",150);
+    a.holdFire=true;
+    if (low) assert.ok(settle(w,b,"prone"));
+    step(w);
+    const shooter=a.members[0], target=b.members[0];
+    // Generate identical shots for each posture. Disable injury so the target stays in place.
+    for (let i=0;i<1000;i++) {
+      w.S.ammo[shooter]=1;
+      assert.ok(fire(w,w.cs,shooter,"rifle",w.S.x[target],w.S.y[target],0,0,target));
+    }
+    for (const f of w.cs.flights) { f.tI=0; f.E=0; }
+    flightTick(w,w.cs);
+    return w.events.filter(e=>e.kind==="arrow" && e.hit===target).length;
+  };
+  const up=shots(false), down=shots(true);
+  assert.ok(down>0 && down<up/2, `standing ${up}, prone ${down}`);
 });

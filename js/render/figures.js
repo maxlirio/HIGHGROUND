@@ -784,7 +784,7 @@ export function makeFigures(scene, map, { cap = 4096, base = "", lod1At = LOD1_A
     for (const f of F) {
       if (flightsSeen.has(f)) continue; flightsSeen.add(f);
       const by = f.by, x0 = f.x0 ?? S.x[by], y0 = f.y0 ?? S.y[by], t0 = f.t0 ?? simNow;
-      const h0 = map.h(x0, y0) + 1.45, h1 = map.h(f.x, f.y) + 0.05, R = Math.hypot(f.x - x0, f.y - y0);
+      const h0 = map.h(x0, y0) + 1.45, h1 = map.h(f.x, f.y) + (f.burstHeight ?? 0.05), R = Math.hypot(f.x - x0, f.y - y0);
       const apex = Math.max(0.2, (R * Math.tan(f.ang) + (h1 - h0)) / 4);
       const kind = kindOf(f.key);
       if (kind > 1) fx.flash(x0, h0 - 0.1, y0, kind > 2.5 ? 1.5 : 0.5);   // the gun going off, at the muzzle

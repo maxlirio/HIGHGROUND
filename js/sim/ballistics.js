@@ -238,7 +238,7 @@ export function fire(w, cs, i, key, ax, ay, avx, avy, tid = -1) {
   S.facing[i] = Math.atan2(uy, ux);
   const skill = S.skill[i] * S.skillMul[i];
   const disp = (W.missileDispersionMul ?? 1) * (w.night ? 2.5 : 1);
-  let eLong, eLat;
+  let eLong, eLat, burstHeight;
   if (R <= Math.min(BAL.aimedMax, W.aimedFireMaxM ?? 1e9) && tid >= 0) {
     const sd = (BAL.aimedSig[0] + (BAL.aimedSig[1] - BAL.aimedSig[0]) * clamp((skill - 0.2) / 0.7, 0, 1)) * Math.PI / 180 * disp;
     eLat = rng.normal(0, R * sd);
@@ -247,12 +247,15 @@ export function fire(w, cs, i, key, ax, ay, avx, avy, tid = -1) {
   } else {
     const sk = 1.35 - 0.5 * clamp(skill, 0, 1); // DESIGN: σ 0.04·R is for experienced archers (skill ~0.7)
     eLong = rng.normal(0, BAL.sigLong * R * sk * disp); eLat = rng.normal(0, BAL.sigLat * R * sk * disp);
+    // Area fire spreads across the formation in height as well as depth. A flat bullet
+    // crossing the target at chest level must clear someone lying underneath it.
+    if (w.fieldcraft && M.fx === "bullet") burstHeight = rng.next() * BAL.standH;
   }
   // wind drift (WEATHER.wind: ≈0.45 m per m/s of crosswind at 200 m, ∝ R²)
   if (w.wind) { const cross = -w.wind.x * uy + w.wind.y * ux, along = w.wind.x * ux + w.wind.y * uy; eLat += cross * 0.45 * (R / 200) ** 2; eLong += along * 0.35 * (R / 200) ** 2; }
   const lx = ax + ux * eLong - uy * eLat, ly = ay + uy * eLong + ux * eLat;
   const E = sol.E * (W.bowstring?.energyMul ?? 1) + (dh > 0 ? 0 : 0);
-  cs.flights.push({ tI: t + sol.t, x: lx, y: ly, ux, uy, ang: sol.ang, E, mode: M.mode, by: i, team: S.team[i], R, key, x0: sx, y0: sy, t0: t }); // (x0, y0, t0: launch point and time, for the renderer's arc)
+  cs.flights.push({ tI: t + sol.t, x: lx, y: ly, ux, uy, ang: sol.ang, E, mode: M.mode, by: i, team: S.team[i], R, key, burstHeight, x0: sx, y0: sy, t0: t }); // (x0, y0, t0: launch point and time, for the renderer's arc)
   return true;
 }
 
@@ -268,7 +271,7 @@ export function flightTick(w, cs) {
 function land(w, cs, f) {
   const S = w.S, rng = w.rng, ctx = cs.ctx;
   if (w.siege) w.siege.arrow(w, f); // a shaft coming down on an enemy engine may be a fire arrow (siege.js)
-  const tanA = Math.max(0.03, Math.tan(f.ang));
+  const slope = Math.tan(f.ang), tanA = Math.max(0.03, slope);
   const Lsh = Math.min(30, BAL.standH / tanA), LshH = Math.min(40, BAL.horseH / tanA);
   // search the strip the falling shaft sweeps through the last 1.7 m (2.6 m for riders) of its fall
   const L = Math.max(Lsh, LshH);
@@ -282,8 +285,11 @@ function land(w, cs, f) {
     const along = -(dx * f.ux + dy * f.uy);            // metres back up the flight path from the landing point
     const lat = Math.abs(-dx * f.uy + dy * f.ux);
     const r = mounted ? BAL.horseR : BAL.footR;
-    const len = (mounted ? LshH : (S.posture[o] ? 0.3 / tanA : w.units.get(S.unit[o])?.stance === "prone" ? LOW / tanA : Lsh));
-    if (lat > r || along < -r || along > len + r) continue;
+    if (lat > r || along < -r || along > (mounted ? LshH : Lsh) + r) continue;
+    const height = mounted ? BAL.horseH : S.posture[o] ? 0.3 :
+      w.units.get(S.unit[o])?.stance === "prone" ? LOW : BAL.standH;
+    const above = f.burstHeight == null ? (along-r)*tanA : f.burstHeight + Math.max(0,along-r)*slope;
+    if (above > height) continue;
     // Larger distances back from the landing point are reached FIRST.
     if (along <= best || (f.x0 != null && (S.x[o]-f.x0)*f.ux + (S.y[o]-f.y0)*f.uy <= 0)) continue;
     best = along; hit = o;
