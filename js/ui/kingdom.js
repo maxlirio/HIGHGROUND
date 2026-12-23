@@ -195,7 +195,7 @@ export function council(el,signal,{login,signOut}) {
     const keep=el.querySelector(".k-deals")?.scrollTop||0;
     el.innerHTML=`<section class="council"><header class="k-head">${crest(me,43)}
       <div><small>Turn ${w.turn} · ${w.cities.filter(c=>c.owner===w.player).length} / 12 towns</small><h2>Kingdom of ${esc(me.name)}</h2></div>
-      <div class="k-stock">${price(w.stock)}</div><button data-signout class="ghost">Sign out</button></header>
+      <div class="k-stock">${RES.map(k=>money(k,w.stock[k])).join("")}</div><button data-signout class="ghost">Sign out</button></header>
       <nav class="k-tabs">${Object.entries(tabs).map(([k,v],i)=>`<button data-tab="${k}" aria-pressed="${tab===k}">${icon(["vale","swords","campaign"][i])}${v}</button>`).join("")}</nav>
       ${w.active&&!w.missions[0].site?'<p class="dispatch">Your previous field battle is saved. Finish it or <button data-cancel-old>Cancel old order</button> to choose a new siege.</p>':""}
       ${message?`<p class="dispatch" role="status">${esc(message)}</p>`:""}

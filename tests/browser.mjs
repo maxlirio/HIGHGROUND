@@ -220,6 +220,7 @@ try {
     assert.ok(town.buildings.includes("town_hall"));
     assert.equal(Object.fromEntries(town.army).spearmen,96);
     await capture("campaign");
+    assert.equal(await page.evaluate(()=>document.pointerLockElement?.id||null), null, "The siege must start with a free cursor");
     await page.locator(".field-home").click();
     await visible("[data-mission]");
     assert.match(await page.locator("[data-mission]").innerText(), /Resume/);

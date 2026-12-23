@@ -206,8 +206,9 @@ export function siegeUI(w, G, deps) {
   function takeLordAt(x, y) {
     if (lordUnit()) return lordUnit();
     const L = deps.lordUI; if (!L) { deps.toast?.("Your lord is not with this host"); return null; }
-    if (!L.placeAt({ x, y })) return null;
-    L.setActive?.(false);
+    // Automatic deployment stays in command view. A pointer lock requested by
+    // entering the lord's view can arrive after leaving it and steal HUD clicks.
+    if (!L.placeAt({ x, y }, { follow: false })) return null;
     const u = lordUnit(); if (u) SW.enrolUnit(G, u);
     return u;
   }
@@ -245,8 +246,7 @@ export function siegeUI(w, G, deps) {
   if (G.cfg.lord && deps.lordUI) setTimeout(() => { // he is with his men from the start (in the camp, or in the bailey)
     const K = C.keep, spot = me === "attack" ? { x: G.camp.x, y: G.camp.y } : { x: (C.x + (K?.x ?? C.x)) / 2 + 6, y: (C.y + (K?.y ?? C.y)) / 2 + 6 };
     const u = takeLordAt(spot.x, spot.y); if (u && me === "defend") dismount(u);
-    // Taking the field briefly follows the lord. Reframe on the keep and
-    // approach so the town is visible when a campaign siege opens.
+    // Frame the keep and its approach when a campaign siege opens.
     if(G.cfg.town) {
       const d=me==="attack"?97:0;
       cam.focus(C.x+Math.cos(C.facing)*d,C.y+Math.sin(C.facing)*d);
