@@ -1,0 +1,28 @@
+export const SESSION="hg.realm.session";
+export function token() {
+  try { return localStorage.getItem(SESSION); } catch { return null; }
+}
+export async function request(action,body={},signal) {
+  const s=token();
+  if (!s) throw Object.assign(Error("Sign in to your kingdom."),{status:401});
+  let res,data;
+  try {
+    res=await fetch(new URL("./kingdoms/"+action,location.href),{
+      method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",
+      body:JSON.stringify({...body,s}),signal:signal || AbortSignal.timeout(18000)
+    });
+    data=await res.json();
+  } catch {
+    throw Error("The council is unavailable. Open HIGHGROUND on your game server and try again.");
+  }
+  if (s!==token()) throw Object.assign(Error("Your account changed. Return to your council."),{status:401});
+  if (!res.ok || !data.ok) throw Object.assign(Error(data.error||"Could not reach your council."),{status:res.status});
+  return data;
+}
+export async function currentMission(key) {
+  return (await request("active",{key})).mission;
+}
+export async function reportMission(m,rec) {
+  const result=await request("result",{key:m.key,winner:rec.outcome.winner,losses:rec.cas.map(c=>c.dead+c.captured)});
+  return result.recorded;
+}

@@ -12,23 +12,24 @@ In a solo battle, select infantry and choose **Lie low** to reduce their profile
 
 Choose **Practise in 3D** on the path to play the full ford battle. In **Hold the Ford**, select the longbows. Drag them to a spot where they can see the crossing or use **Move to the rise**. Keep the spears in front and sound the advance. Relief arrives in three minutes. You lose the crossing if twelve enemy soldiers hold your bank for fifteen seconds.
 
-In **Kingdoms**, choose Ashby, Rookham or Blackfell. You start with two cities. Capture all six to win.
+**Kingdoms** uses the original HIGHGROUND accounts on the private game server. Sign in with your existing name and password to open your own council. Each of the six players starts with a protected capital and a frontier town. Your original name and banner identify your forces.
 
-- The towns gather grain, recruit soldiers and build improvements automatically. Each battle advances two days. Each real hour advances one more day.
-- Attack to take a city or raid to seize grain and reduce enemy reserves. Every third turn you have to defend a city. Borders only change after a battle you play.
-- One war is saved in this browser on this site. Resume returns to deployment with the same armies. Starting another war replaces this save. The solo campaign needs no account.
+- The towns gather grain, recruit soldiers and build improvements automatically. A battle advances the shared calendar by two days. Every real hour adds one more day.
+- Take a rival’s frontier town or raid for grain. Every third turn is a defence. Rivals can take your towns, but your capital always stays yours.
+- Only the owner can read city reports or give orders. Resume returns to deployment with the same armies on any signed-in device. Previous device-only saves remain separate.
+- Battles run locally against AI commanders. The server checks ownership, the active mission, casualties and competing claims to the same town. It trusts the player’s device to report the battle outcome.
 
 | War | Local play |
 | --- | --- |
-| The Vale | Hold the Ford, Kingdoms, Campaign, Pitched Battle, Siege |
+| The Vale | Quest Path, Hold the Ford, Campaign, Pitched Battle, Siege |
 | The Riven Marches | Pitched Battle, Siege |
 | The Ardennes | Pitched Battle |
 
-Ranked uses a separate account and game server. GitHub Pages and the local preview offer the local modes. The former Realm menu and attack alerts have been retired. Old Realm links lead to Kingdoms. Existing server data is separate.
+Ranked and Kingdoms use the same game account. GitHub Pages and the local preview offer the local modes. The former Realm menu and attack alerts have been retired. Old Realm links lead to Kingdoms. Existing server data is separate.
 
 ## Run and test
 
-Use a complete checkout with the maps, models and vendored Three.js files. From its root, run `python3 -m http.server 8419 --bind 127.0.0.1` and open [the local menu](http://127.0.0.1:8419/play.html). Keep the same address and browser profile to return to a saved kingdom.
+Use a complete checkout with the maps, models and vendored Three.js files. From its root, run `python3 -m http.server 8419 --bind 127.0.0.1` and open [the local menu](http://127.0.0.1:8419/play.html). To play Kingdoms, open the installed app. A static server has no account service.
 
 With Node.js 24, run `npm test`. The simulation tests use the actual Vale map. They cover setup, field geometry, army budgets, terrain recovery, campaign saves, mission outcomes and the Ranked retry flow with a simulated server.
 

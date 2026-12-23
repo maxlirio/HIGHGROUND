@@ -8,7 +8,7 @@ import { DISPOSITIONS } from "../js/sim/legend.js";
 import { rosterOf } from "../js/sim/eras.js";
 import { wireMapSelect } from "../js/ui/map-pick.js";
 import { loadMap } from "../js/sim/map.js";
-import { found, orders, lands, finished, grow, muster, resolve } from "../js/sim/kingdom.js";
+import { found, orders, lands, grow, muster, resolve } from "../js/sim/kingdom.js";
 import { fordConfig, prepareLesson, missionConfig } from "../js/ui/mission-battle.js";
 import { prepareField, setupBattle } from "../js/sim/battle.js";
 import { makePlaces } from "../js/ui/places.js";
@@ -20,7 +20,7 @@ import { legendSystem } from "../js/sim/legend.js";
 import { makeVision, updateVision } from "../js/sim/vision.js";
 import { makeObstacles, loadVegetation, obstacleSystem } from "../js/sim/obstacles.js";
 import { featuresFromMapData } from "../js/sim/features.js";
-import { reportMission } from "../js/ui/kingdom.js";
+import { fixture, roster, session } from "./kingdom-fixture.mjs";
 
 const file = path => readFile(new URL("../" + path, import.meta.url));
 async function fetcher(path) {
@@ -93,44 +93,95 @@ test("one bad tile recovers without a hole and no usable source fails closed", a
   await assert.rejects(loadMap("maps/vale", p => p.endsWith("height.f32") ? {ok:false} : broken(p)), /height/);
 });
 
-test("cities work offline, battles alone move borders, losses, draws and victories persist once", () => {
-  for (let i=0;i<3;i++) for (const win of [true,false]) {
-    const w=found(i,100,"test");
-    const m=muster(w,orders(w)[0].key), original=JSON.stringify(m);
+test("six named kingdoms grow, defend, raid and capture towns while capitals stay protected",()=>{
+  for (let i=0;i<6;i++) {
+    const w=found(roster,100);
+    const m=muster(w,i,orders(w,i)[0].key,"field-1");
+    const snapshot=structuredClone(m);
     grow(w,36000000+100);
     assert.equal(lands(w,i).length,2);
-    assert.ok(w.cities.every(c => c.level>=2 && c.levy>40));
-    assert.equal(JSON.stringify(orders(w)[0]),original);
-    assert.ok(resolve(w,m.key,-1,[1,3]));
-    assert.equal(lands(w,i).length,2);
-    assert.equal(resolve(w,m.key,0,[0,0]),false);
-    while (!finished(w) && w.turn<15) {
-      const next=muster(w,orders(w)[0].key);
-      assert.equal(next.kind==="defend",w.turn%3===0);
-      assert.ok(resolve(w,next.key,win?0:1,[12,30]));
+    assert.ok(w.cities.every(c=>c.level>=2&&c.levy>40));
+    assert.deepEqual(orders(w,i)[0],snapshot);
+    assert.deepEqual(m.names,[roster[i].name,roster[m.foe].name]);
+    assert.deepEqual(m.banners,[roster[i].banner,roster[m.foe].banner]);
+    assert.ok(resolve(w,i,m.key,-1,[1,3]));
+    assert.equal(resolve(w,i,m.key,0,[0,0]),false);
+    const raid=muster(w,i,orders(w,i).find(x=>x.kind==="raid").key,"raid");
+    const city=w.cities[raid.target],before=city.levy;
+    resolve(w,i,raid.key,0,[1,2]);
+    assert.ok(city.levy<before && city.owner===raid.foe);
+    for (let n=0;n<20;n++) {
+      const next=muster(w,i,orders(w,i)[0].key,"field-"+(n+2));
+      assert.equal(next.kind==="defend",w.rulers[i].turn%3===0);
+      assert.ok(resolve(w,i,next.key,next.kind==="defend"?1:0,[12,30]));
+      for (const [j,r] of w.rulers.entries()) assert.ok(lands(w,j).some(c=>c.capital&&c===w.cities[j*2]),r.name);
     }
-    assert.ok(finished(w)); assert.equal(lands(w,i).length,win?6:0);
-    assert.deepEqual(orders(w),[]);
   }
-  const w=found(0,1,"other");
-  const raid=muster(w,orders(w).find(m=>m.kind==="raid").key);
-  const target=w.cities[raid.target], before=target.levy;
-  resolve(w,raid.key,0,[1,2]); assert.ok(target.levy<before && target.owner===raid.foe);
-  const order=muster(w,orders(w)[0].key);
-  let stored=JSON.stringify(w);
-  globalThis.localStorage={getItem:()=>stored,setItem:(_,v)=>stored=v};
-  const rec={outcome:{winner:0},cas:[{dead:10,captured:2},{dead:4,captured:0}]};
-  assert.ok(reportMission(order,rec)); assert.equal(reportMission(order,rec),false);
-  assert.equal(JSON.parse(stored).log[0].dead,12);
-  delete globalThis.localStorage;
+});
+
+test("a second battle at a captured town cannot overwrite its new owner",()=>{
+  const w=found(roster,100);
+  const a=muster(w,0,orders(w,0).find(m=>m.foe===2).key,"a");
+  const b=muster(w,1,orders(w,1).find(m=>m.foe===2).key,"b");
+  assert.equal(a.target,b.target);
+  assert.ok(resolve(w,0,a.key,0,[2,2]));
+  const cities=structuredClone(w.cities);
+  assert.ok(resolve(w,1,b.key,0,[5,8]));
+  assert.deepEqual(w.cities,cities);
+  assert.equal(w.cities[b.target].owner,0);
+  assert.equal(w.rulers[1].active,null);
+});
+
+test("only the authenticated original owner can see, start, resume or report their missions",async t=>{
+  const f=await fixture();
+  t.after(()=>f.close());
+  async function api(i,action,body={},status=200) {
+    const response=await fetch(f.origin+"/kingdoms/"+action,{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({s:session(i),...body})});
+    const data=await response.json();
+    assert.equal(response.status,status,JSON.stringify(data).slice(0,100));
+    assert.ok(!JSON.stringify(data).includes("internal-id-"));
+    return data;
+  }
+  await api(8,"state",{},401);
+  await api(1,"state",{player:0},400);
+  await api(2,"reset",{},404);
+  for(let i=0;i<6;i++) {
+    const w=await api(i,"state");
+    assert.equal(w.player,i);
+    assert.deepEqual(w.crowns,roster.map(({name,banner})=>({name,banner})));
+    assert.ok(w.missions.every(m=>m.player===i));
+    assert.ok(w.cities.filter(c=>c.owner!==i).every(c=>!("levy" in c)));
+  }
+  const m=(await api(0,"state")).missions[0];
+  await api(1,"muster",{key:m.key},409);
+  const {key}=await api(0,"muster",{key:m.key});
+  await api(1,"active",{key},409);
+  await api(1,"muster",{key},409);
+  assert.equal((await api(1,"state")).active,false);
+  f.reopen();
+  assert.equal((await api(0,"active",{key})).mission.key,key);
+  const win={key,winner:0,losses:[12,4]};
+  await api(1,"result",win,409);
+  await api(0,"result",{...win,player:1},400);
+  await api(0,"result",{...win,losses:[-1,30000]},400);
+  await api(0,"result",win);
+  f.reopen();
+  await api(0,"result",win);
+  const w=await api(0,"state"),other=await api(1,"state");
+  assert.equal(w.turn,2);assert.equal(w.latest.dead,12);
+  assert.equal(other.cities[m.target].owner,0);
+  assert.equal(other.turn,1);assert.equal(other.latest,null);
+  f.players[0].id="replacement";
+  await api(0,"state",{},403);
 });
 
 test("Stane Ford, attacks, raids and defences deploy and reach a verdict through the battle engine", async () => {
   const objects=JSON.parse(await file("maps/vale/objects.json"));
   for (const kind of ["ford","attack","raid","defend"]) {
-    const war=found(0,0,"test");
-    if (kind==="defend") war.turn=3;
-    const cfg=kind==="ford"?fordConfig(places):missionConfig(orders(war).find(m=>m.kind===kind), places);
+    const war=found(roster,0);
+    if (kind==="defend") war.rulers[0].turn=3;
+    const cfg=kind==="ford"?fordConfig(places):missionConfig(orders(war,0).find(m=>m.kind===kind), places);
     prepareField(map,cfg);
     const w=createWorld({map,terrain:TERRAIN,seed:1}), V=makeVision(map);
     w.fieldcraft=true;

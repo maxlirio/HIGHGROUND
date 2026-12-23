@@ -1,5 +1,6 @@
 // Smoke-test the packaged static release. Chromium is supplied by the runner.
 import assert from "node:assert/strict";
+import {fixture} from "./kingdom-fixture.mjs";
 import { chromium } from "playwright-core";
 import { mkdir } from "node:fs/promises";
 const root = "http://127.0.0.1:8419/HIGHGROUND/";
@@ -7,8 +8,22 @@ const root = "http://127.0.0.1:8419/HIGHGROUND/";
 const launcher = !process.argv.includes("--fields");
 const fields = !process.argv.includes("--launcher");
 const browser = await chromium.launch({channel:"chrome", args:["--enable-unsafe-swiftshader","--use-angle=swiftshader"]});
+const testGame=await fixture();
 try {
   const page = await browser.newPage({viewport:{width:1280,height:720}});
+  await page.route(/\/(auth|kingdoms)\//,async route=>{
+    const u=new URL(route.request().url());
+    const res=await route.fetch({url:testGame.origin+u.pathname.replace(/^\/HIGHGROUND/,"")});
+    await route.fulfill({response:res});
+  });
+  async function signIn(name) {
+    await visible("#signin");
+    await page.locator("#inName").fill(name);
+    await page.locator("#inPass").fill("fixture-only");
+    await page.locator("#signin button").click();
+    await visible(".council");
+    assert.ok((await page.locator(".k-head h2").innerText()).toLowerCase().includes(name.toLowerCase()));
+  }
   const errors = [];
   page.on("pageerror", err => { errors.push(err.message); console.error(err); });
   page.on("console", msg => {
@@ -125,23 +140,28 @@ try {
     await visible("#menu");
     await page.setViewportSize({width:1280,height:720});
     await page.locator("#kingdoms").click();
-    await visible("[data-join]");
+    await visible("#signin");
     await capture("kingdoms");
-    await page.locator("[data-join='0']").click();
-    assert.equal(await page.locator(".k-towns article").count(),6);
+    assert.equal(await page.locator("[data-join]").count(),0);
+    await signIn("Rowan");
+    assert.equal(await page.locator(".k-key>span").count(),6);
+    assert.equal(await page.locator(".k-towns article").count(),2);
     await page.locator("[data-mission]").first().hover();
     await capture("council");
     await page.locator(".council summary").click();
     await visible(".k-towns");
     await page.locator("#back").click();
     await visible("#resume");
-    assert.match(await page.innerText("#resume"), /Ashby/);
+    await page.waitForFunction(()=>document.querySelector("#resume").textContent.includes("Rowan"));
     await page.locator("#kingdoms").click();
 
     await page.setViewportSize({width:390,height:844});
     await visible(".council");
     await fits();
     await capture("council-mobile");
+    await page.locator("[data-signout]").click();
+    await signIn("Alex Northwind");
+    await fits();
     await page.setViewportSize({width:1280,height:720});
     await page.goto(root+"?mode=siege&banner=1");
     await visible(".sg-card");
@@ -158,8 +178,8 @@ try {
     await page.goto(root+"play.html?kingdom");
     // Exercise the built-in low graphics preset on software WebGL runners.
     await page.evaluate(()=>localStorage.setItem("hg.quality","low"));
-    await visible("[data-join], [data-mission]");
-    if (await page.locator("[data-join='0']").count()) await page.locator("[data-join='0']").click();
+    if (!launcher) await signIn("Rowan");
+    await visible("[data-mission]");
     await page.locator("[data-mission]").first().click();
     await visible("#loading");
     await capture("loading");
@@ -241,5 +261,6 @@ try {
   }
   assert.deepEqual(errors,[]);
 } finally {
+  testGame.close();
   await browser.close();
 }

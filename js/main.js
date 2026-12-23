@@ -108,8 +108,7 @@ import { takeField, lordStatus, lordToZone } from "./sim/avatar.js";
 import { makeCommands, commandSystems, advanceChains, ORDER_WORD } from "./game/commands.js";
 import { connectRealm, makeMirror, savedSession } from "./realm/client.js";
 import { showJoining } from "./realm/ui.js";
-import { CROWNS } from "./sim/kingdom.js";
-import { currentMission, reportMission } from "./ui/kingdom.js";
+import { currentMission, reportMission, SESSION, token } from "./ui/kingdom-client.js";
 import { fordConfig, missionConfig, prepareLesson } from "./ui/mission-battle.js";
 
 const PLAYER = 0;
@@ -125,7 +124,14 @@ async function boot() {
   if (!location.search || params.has("realm") || params.get("mode") === "kingdom") return;
   const LIVE = params.get("live"), REALM = !!LIVE;
   const onField = !LIVE && params.get("mode") === "battle";
-  const mission = onField && params.has("mission") ? currentMission(params.get("mission")) : null;
+  let mission=null;
+  if (onField && params.has("mission")) {
+    const owner=token();
+    try { mission=await currentMission(params.get("mission")); } catch { /* the council can retry or sign in */ }
+    const changed=()=>{ if (owner!==token()) location.replace("./play.html?kingdom"); };
+    addEventListener("storage",e=>{ if(e.key===SESSION || e.key===null) changed(); });
+    addEventListener("pageshow",changed);
+  }
   const lesson = onField && !mission && params.has("intro");
   if (params.has("mission") && !mission) { location.replace("./play.html?kingdom"); return; }
   if ((mission || lesson) && (pickedMapId() !== "vale" || params.has("era"))) {
@@ -142,7 +148,7 @@ async function boot() {
   // banners first: the player's arms (and the enemy's contrasting ones) colour everything
   const realmBanner = (t) => { const id = realm.hello.teams?.find((q) => q.id === t)?.banner; return id == null ? BANNERS[t % BANNERS.length] : bannerById(id); };
   const myTeam = REALM ? realm.hello.you.team : 0;
-  const mine = mission ? bannerById(CROWNS[mission.player].banner) : lesson ? bannerById(0) : REALM ? (realm.hello.you.banner != null ? bannerById(realm.hello.you.banner) : realmBanner(myTeam)) : params.has("shot") || params.has("bench") || params.has("banner") ? bannerById(+params.get("banner")) : params.get("mode") === "ranked" && rankedBanner() ? rankedBanner() : await chooseBanner(document.querySelector("#modal")); // (?banner=: already chosen — the pitched-battle button carries it over)
+  const mine = mission ? bannerById(mission.banners[0]) : lesson ? bannerById(0) : REALM ? (realm.hello.you.banner != null ? bannerById(realm.hello.you.banner) : realmBanner(myTeam)) : params.has("shot") || params.has("bench") || params.has("banner") ? bannerById(+params.get("banner")) : params.get("mode") === "ranked" && rankedBanner() ? rankedBanner() : await chooseBanner(document.querySelector("#modal")); // (?banner=: already chosen — the pitched-battle button carries it over)
   if (!REALM && !params.has("banner") && !params.has("shot") && !params.has("bench")) {
     params.set("banner", mine.id);
     history.replaceState(null, "", location.pathname + "?" + params);
@@ -153,7 +159,7 @@ async function boot() {
   };
   // the realm's mirror swaps our team with team 0 (js/realm/client.js): mirror index → the house's real team
   const rawOf = (m) => (REALM ? (m === 0 ? myTeam : m === myTeam ? 0 : m) : m);
-  const theirs = mission ? bannerById(CROWNS[mission.foe].banner) : lesson ? bannerById(1) : REALM ? realmBanner(rawOf(1)) : enemyBannerFor(mine);
+  const theirs = mission ? bannerById(mission.banners[1]) : lesson ? bannerById(1) : REALM ? realmBanner(rawOf(1)) : enemyBannerFor(mine);
   // the match: difficulty and the enemy lord's temper (headless checks: ?diff=0.7&edisp=aggressive, or ?demo=start to see the screen)
   const RANKED = params.get("mode") === "ranked"; // a pitched battle against the matchmaker's foe (js/ui/ranked.js)
   const BATTLE = params.get("mode") === "battle" || RANKED; // a pitched battle only: two armies drawn up, no towns to run
@@ -1735,16 +1741,27 @@ async function boot() {
     if (RANKED && bcfg.ranked) RK.battleKit({ w, cfg: bcfg, battle, PLAYER, scene, map, camera, canvas, groundAt, toast }); // (skills, the foe's spells, your spell bar, the arena: js/ui/ranked.js)
     const seenAt = (x, y) => canSee(V, PLAYER, x, y);
     let ended = false, deploy = null;
-    let recorded = false;
-    const saveVerdict = () => {
-      if (!mission || recorded || !battle.rec.outcome) return;
-      try {
-        recorded = reportMission(mission, battle.rec) || !currentMission(mission.key);
-      } catch { toast("Could not save the verdict. Free site storage and retry from the report."); }
+    let recorded=false, saving=null;
+    const updateButton=()=>{
+      const next=$("#modal [data-new]");
+      if (!mission || !next) return;
+      next.disabled=!!saving;
+      next.textContent=saving?"Saving…":recorded?"War council":"Retry saving";
     };
-    const leaveField = () => {
+    const saveVerdict=()=>{
+      if (!mission || recorded || !battle.rec.outcome || saving) return saving;
+      saving=reportMission(mission,battle.rec).then(done=>{recorded=done;}).catch(err=>{
+        if (err.status===401 || err.status===403 || err.status===409) {
+          toast(err.message); location.replace("./play.html?kingdom"); return;
+        }
+        toast("Could not save the verdict. Retry from the report.");
+      }).finally(()=>{ saving=null;updateButton(); });
+      updateButton();
+      return saving;
+    };
+    const leaveField = async () => {
       if (mission) {
-        saveVerdict();
+        await saveVerdict();
         if (!recorded) return;
         location.href = "./play.html?kingdom";
       } else if (lesson) location.href = "./play.html?kingdom";
@@ -1771,7 +1788,7 @@ async function boot() {
         }, onNew: leaveField });
       if (lesson || mission) {
         const next = $("#modal [data-new]");
-        next.textContent = mission ? (recorded ? "War council" : "Retry saving") : "Join a kingdom";
+        if (mission) updateButton(); else next.textContent="Your kingdom";
         if (mission) $("#modal [data-again]").hidden = true;
       }
       if (RANKED && bcfg.ranked && !bcfg.ranked.resultBox) { RK.reportResult(bcfg, win, PLAYER, styleWatch?.style || null); }
