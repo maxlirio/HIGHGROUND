@@ -3,7 +3,7 @@ import { LOW, heightOf, clearStance, takingPosition } from "./fieldcraft.js";
 // solutions tabulated per missile and height difference, area vs aimed dispersion, arrows resolved at
 // impact against the men actually standing under the falling shaft (plan footprint + silhouette at the
 // impact angle), shields, pavises, cover, wind, ammunition and recovery, and missile stress.
-import { S_IDLE, S_FIGHT, S_FLEE, S_RALLY, S_CAPT, ST_FLEE, ST_RALLY, ST_FORMED, ST_WAVER, ST_SHAKEN, W_LIGHT, W_INCAP, clamp } from "./soldiers.js";
+import { S_IDLE, S_FIGHT, S_FLEE, S_RALLY, S_CAPT, ST_FLEE, ST_RALLY, ST_FORMED, ST_WAVER, ST_SHAKEN, W_LIGHT, W_INCAP, clamp, releaseTimes } from "./soldiers.js";
 import { ARM_BY_ID } from "./arms.js";
 import { MISSILES, MISSILE_KEYS, SHIELDS, SH_PAVISE, Z_HORSE, M_BROAD } from "./kit.js";
 import { neighbours, DT } from "./world.js";
@@ -233,7 +233,7 @@ export function fire(w, cs, i, key, ax, ay, avx, avy, tid = -1) {
   // lead a moving target by its velocity over the flight time
   ax += (avx || 0) * sol.t; ay += (avy || 0) * sol.t;
   R = Math.hypot(ax - sx, ay - sy); sol = solve(key, R / wr, dh); if (!sol) return false;
-  S.ammo[i]--; cs.stats.arrows++; S.lastRelease[i] = t;
+  S.ammo[i]--; cs.stats.arrows++; releaseTimes(S)[i] = t;
   const ux = (ax - sx) / (R || 1), uy = (ay - sy) / (R || 1);
   S.facing[i] = Math.atan2(uy, ux);
   const skill = S.skill[i] * S.skillMul[i];

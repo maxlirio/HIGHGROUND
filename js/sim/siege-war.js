@@ -613,6 +613,7 @@ function killN(w, G, team, n) {
 // ── works in the camp: ladders, a ram, a tower, mantlets — made by the host's own carpenters (days), the engine's crew
 // drafted out of a company of foot (nobody is conjured: the men are taken from the foot)
 export function startWork(w, G, kind, bid) {
+  if (G.cfg.town && G.att===G.PLAYER && ENGINES.includes(kind) && kind!=="mantlet") return null;
   const W = WORKS[kind]; if (!W) return null;
   if (G.works.some((q) => q.kind === kind && !q.done)) return null;
   if (kind === "fill") { const b = w.buildings.find((x) => x.id === (bid ?? G.ai[G.att].target)); if (!b || !moatBefore(w, G, b)) return null; bid = b.id; }

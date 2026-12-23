@@ -22,7 +22,7 @@
   </header>
   <nav id="menu" aria-label="Play" hidden>
     <button class="mode featured" id="kingdoms"><i data-icon="crown"></i>
-      <span><b>Kingdoms</b><small id="resume">Lead your kingdom’s armies</small></span><i data-icon="next"></i>
+      <span><b>Kingdoms</b><small id="resume">Build towns and lead your armies</small></span><i data-icon="next"></i>
     </button>
     <button class="mode" id="learn"><i data-icon="swords"></i>
       <span><b>Quest Path</b><small id="pathLabel">6 battlefield puzzles</small></span><i data-icon="next"></i>
@@ -313,7 +313,7 @@ function showWar(key) {
 async function resumeLabel() {
   $("pathLabel").textContent=pathLabel();
   const s=store.get();
-  $("resume").textContent=s?"Enter your war council":"Sign in to lead your kingdom";
+  $("resume").textContent=s?"Manage towns and lead armies":"Sign in to lead your kingdom";
   if (!s) return;
   try {
     const w=await kingdomRequest("state");

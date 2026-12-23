@@ -1,124 +1,223 @@
-// The server owns the campaign. Capitals cannot change hands. A frontier town
-// changes its revision whenever it changes hands, invalidating other claims to it.
-export const WORKS = ["Keep", "Mill", "Barracks", "Bowyer", "Stables", "Curtain wall"];
-const HOUR = 3600000;
+// One shared map. The host advances production from its clock and reserves an
+// expedition before issuing a battle ID. Only its owner can change the orders.
 const TOWNS = ["Harrow", "Westford", "Tor Knap", "Redbank", "Crake Gill", "High Fell",
   "Dunmere", "Fenwick", "Aldwick", "Oakbridge", "Greywatch", "Eastgate"];
-const ARMS = ["archers", "menatarms", "hobelars", "billmen", "crossbow", "pikemen"];
-export function found(roster, now) {
-  if (roster.length < 2 || roster.length > TOWNS.length / 2) throw Error("Invalid kingdom roster");
-  return { version:2, clock:now, rulers:roster.map(({id,team,name,banner})=>({
+export const SHIFT = 300000;
+export const RES = ["gold","grain","timber"];
+export const FOCUS = {mixed:"Balanced",gold:"Trade",grain:"Harvest",timber:"Logging"};
+export const TROOPS = {
+  spearmen:["Spearmen",32,60,35,0,20],
+  archers:["Longbowmen",20,65,20,20,30],
+  menatarms:["Men-at-arms",16,110,35,0,45],
+  crossbow:["Crossbowmen",16,90,20,30,40],
+  knights:["Knights",8,150,50,0,60]
+};
+export const MACHINES = {
+  ram:["Covered ram",1,65,0,65,45,14],
+  mangonel:["Mangonel",1,90,0,85,60,16],
+  trebuchet:["Trebuchet",1,130,0,130,90,16],
+  siege_tower:["Siege tower",1,115,0,145,90,18]
+};
+// Name, benefit, base gold, base timber, maximum rank
+export const WORKS = {
+  hall:["Town hall","Unlock higher ranks and increase tax income",150,105,3],
+  mill:["Mill","Gather 10 more grain each shift",50,35,3],
+  lumber:["Woodcutters","Cut 9 more timber each shift",45,30,3],
+  market:["Market","Collect 12 more gold each shift",65,40,3],
+  barracks:["Barracks","Unlock crossbows at II and knights at III. Train faster",90,65,3],
+  workshop:["Siege yard","Build rams and mangonels. At II add towers and trebuchets",100,85,2],
+  walls:["Stone walls","Strengthen the curtain. At II build a second ring",125,110,2],
+  gate:["Gatehouse","Reinforce the gates and station 10 more guards",70,55,2],
+  bows:["Watchtowers","Add a tower pair and 12 archers on the walls",85,80,2],
+  stores:["Granary","Store 15 more days of food and 5 more grain per shift",65,55,2]
+};
+export const lands=(w,i)=>w.cities.filter(c=>c.owner===i);
+export const total=list=>list.reduce((n,[,v])=>n+v,0);
+export const countCrew=train=>Object.entries(train).reduce((n,[k,v])=>n+v*MACHINES[k][6],0);
+export const reserve=army=>Object.entries(army).filter(([,n])=>n>0);
+const kit={...TROOPS,...MACHINES};
+const startingArmy=()=>({spearmen:128,archers:56,menatarms:40,crossbow:0,knights:0});
+export function found(roster,now) {
+  if (roster.length<2 || roster.length>6) throw Error("Invalid kingdom roster");
+  return upgradeWorld({version:2,clock:now,rulers:roster.map(({id,team,name,banner})=>({
     id,team,name,banner,turn:1,active:null,lastKey:null,log:[]
-  })), cities:TOWNS.slice(0,2*roster.length).map((name,i)=>({
-    name,owner:i>>1,capital:i%2===0,revision:0,level:i%2?0:1,work:0,grain:30,levy:i%2?35:55
-  })) };
+  })),cities:TOWNS.slice(0,2*roster.length).map((name,i)=>({
+    name,owner:i>>1,capital:i%2===0,revision:0,level:i%2?0:1,grain:30,levy:i%2?35:55
+  }))},now);
 }
-export const lands = (w,side) => w.cities.filter(c=>c.owner===side);
-const capacity = c => 60 + c.level * 15;
-export const project = c => c.level===WORKS.length-1 ? null : WORKS[c.level+1];
 
-function develop(w, days) {
-  for (const c of w.cities) for (let d=0;d<days;d++) {
-    c.grain=Math.min(130,c.grain+(c.level>=1?24:15));
-    if (project(c) && c.grain>=8) {
-      c.grain-=8;
-      if (++c.work>=c.level+2) { c.level++; c.work=0; }
-    }
-    const raised=Math.min(capacity(c)-c.levy,c.level>=2?12:6,Math.floor(c.grain/2));
-    c.levy+=raised;
-    c.grain-=2*raised;
+// Keep the existing roster, ownership, history and any battle already in flight.
+// Old field orders finish under their original rules without debiting the new army.
+export function upgradeWorld(w,now) {
+  if (w.version===3) return w;
+  if (w.version!==2) throw Error("Unknown kingdom save");
+  w.version=3; w.clock=now;
+  for (const [i,r] of w.rulers.entries()) {
+    const own=lands(w,i);
+    r.stock={gold:520,grain:240+own.reduce((n,c)=>n+c.grain,0),timber:390};
+    r.army=startingArmy(); r.machines={ram:0,mangonel:0,trebuchet:0,siege_tower:0};
+    r.sequence=0;
   }
+  for (const c of w.cities) {
+    const n=c.level;
+    c.build={hall:c.capital||n>=3?2:1,mill:+(n>=1),lumber:1,market:+c.capital,barracks:n>=3?2:1,
+      workshop:+c.capital,walls:+(n>=5),gate:0,bows:+(n>=3),stores:0};
+    c.focus="mixed"; c.queue=[];
+    c.levy=Math.min(75,Math.max(30,c.levy));
+    delete c.work; delete c.level; delete c.grain;
+  }
+  return w;
+}
+export function output(c) {
+  const b=c.build, base={gold:12+6*b.hall+12*b.market,grain:10+10*b.mill+5*b.stores,timber:10+9*b.lumber};
+  if(c.focus!=="mixed") base[c.focus]+=20;
+  else for(const k of RES)base[k]+=5;
+  return base;
+}
+function credit(r,c,n) {
+  const income=output(c);
+  for (const k of RES) r.stock[k]=Math.max(r.stock[k],Math.min(9999,r.stock[k]+income[k]*n));
+  c.levy=Math.min(75,c.levy+n*3);
 }
 export function grow(w,now) {
-  const days=Math.floor((now-w.clock)/HOUR);
-  if (days<=0) return;
-  develop(w,Math.min(60,days));
-  w.clock+=days*HOUR;
+  const ticks=Math.max(0,Math.floor((now-w.clock)/SHIFT));
+  let changed=ticks>0;
+  if(ticks)w.clock+=ticks*SHIFT;
+  for(const c of w.cities) {
+    const r=w.rulers[c.owner];
+    if(ticks)credit(r,c,ticks);
+    while(c.queue.length && c.queue[0].end<=now) {
+      const {item}=c.queue.shift();
+      (Object.hasOwn(TROOPS,item)?r.army:r.machines)[item]+=kit[item][1];
+      changed=true;
+    }
+  }
+  return changed;
 }
 
-function force(w,side) {
-  const towns=lands(w,side);
-  const reserve=towns.reduce((n,c)=>n+c.levy,0);
-  const level=Math.max(...towns.map(c=>c.level));
-  const list=[["spearmen",32+Math.min(65,Math.floor(reserve*.35))],
-    ["archers",16+Math.min(42,Math.floor(reserve*.16))+(level>=3?15:0)]];
-  function add(arm,n) {
-    const row=list.find(([key])=>key===arm);
-    if (row) row[1]+=n; else list.push([arm,n]);
+export function offer(c,item) {
+  if(Object.hasOwn(WORKS,item)) {
+    const [name,detail,gold,timber,max]=WORKS[item], rank=c.build[item], next=rank+1;
+    const locked=rank>=max?"Fully upgraded":item!=="hall"&&next>c.build.hall?"Town hall "+next+" needed":"";
+    return {name,detail,rank,locked,cost:{gold:gold*next,timber:timber*next,grain:0}};
   }
-  add(ARMS[side],side===0?20:10);
-  if (level>=2) add("menatarms",10);
-  if (level>=4) add("knights",6);
-  return list;
+  if(!Object.hasOwn(kit,item))return null;
+  const [name,batch,gold,grain,timber,time]=kit[item];
+  const engine=Object.hasOwn(MACHINES,item), facility=engine?"workshop":"barracks";
+  const rank=({trebuchet:2,siege_tower:2,crossbow:2,knights:3})[item]||1;
+  const seconds=Math.round(time/(1+.25*Math.max(0,c.build[facility]-1)));
+  const locked=c.build[facility]<rank?WORKS[facility][0]+" "+rank+" needed":c.queue.length>=4?"Queue full":"";
+  return {name,batch,seconds,locked,cost:{gold,grain,timber}};
 }
-
-export function orders(w,player) {
-  const ruler=w.rulers[player], {turn,active}=ruler;
-  if (active) return [active];
-  const rivals=w.rulers.map((_,i)=>i).filter(i=>i!==player);
-  const missions=[];
-  function add(kind,foe) {
-    const defend=kind==="defend", towns=lands(w,defend?player:foe);
-    const town=towns.find(c=>!c.capital) || towns[0];
-    if (kind==="attack" && town.capital) return;
-    const target=w.cities.indexOf(town);
-    const own=force(w,player),enemy=force(w,foe);
-    if (town.level>=5) (defend?own:enemy).push(["levy",24]);
-    const title={attack:"Take ",defend:"Defend ",raid:"Raid "}[kind]+town.name;
-    const brief={
-      attack:"Break their army to capture this town for your kingdom.",
-      defend:town.capital?"Hold the capital for six minutes to protect its grain stores.":"Hold for six minutes to keep the town under your banner.",
-      raid:"Break their line or send 20 troops beyond it for 20 seconds. Seize grain and weaken their next army."
-    }[kind];
-    const key=[player,turn,kind,foe,target,town.revision].join("-");
-    missions.push({key,title,kind,brief,foe,target,own,enemy,player,turn,revision:town.revision,
-      names:[ruler.name,w.rulers[foe].name],banners:[ruler.banner,w.rulers[foe].banner]});
-  }
-  if (turn%3===0) add("defend",rivals[(turn/3-1)%rivals.length]);
+export function manage(w,p,{city,item},now) {
+  const r=w.rulers[p], c=w.cities[city];
+  if(!Number.isInteger(city)||!c||c.owner!==p||typeof item!=="string") return "Select a town you own.";
+  if(Object.hasOwn(FOCUS,item))c.focus=item;
   else {
-    for (const foe of rivals) add("attack",foe);
-    add("raid",rivals[(turn-1)%rivals.length]);
+    const deal=offer(c,item);
+    if(!deal||deal.locked)return deal?.locked||"Unknown order.";
+    if(RES.some(k=>r.stock[k]<deal.cost[k]))return "Your treasury cannot cover this order.";
+    for(const k of RES)r.stock[k]-=deal.cost[k];
+    if(deal.seconds) {
+      const start=c.queue.at(-1)?.end||now;
+      c.queue.push({item,start,end:start+deal.seconds*1000,cost:deal.cost});
+    } else c.build[item]++;
   }
+  r.sequence++;
+  return null;
+}
+
+export function garrison(c) {
+  const b=c.build;
+  return [["spearmen",16+Math.floor(c.levy/5)+10*b.gate],["archers",10+12*b.bows],["menatarms",4+4*b.barracks]];
+}
+export function settlement(c) {
+  return {name:c.name,capital:c.capital,build:{...c.build},provision:18+15*c.build.stores,guards:garrison(c)};
+}
+export const FIELD_LIMIT=600;
+export const ENGINE_LIMIT=5;
+// The first forty travel on their own rations, so an empty treasury can't lock out raids.
+export const provisions=(n,crew=0)=>Math.max(0,Math.ceil((n+crew-40)/5));
+export function orders(w,p) {
+  const r=w.rulers[p], {turn,active}=r;
+  if(active)return [active];
+  const missions=[];
+  const rivals=w.rulers.map((_,i)=>i).filter(i=>i!==p);
+  function add(kind,town,foe=town.owner) {
+    const target=w.cities.indexOf(town),enemyRuler=w.rulers[foe],site=settlement(town);
+    const title={attack:"Take ",raid:"Raid ",defend:"Defend "}[kind]+town.name;
+    const brief={attack:"Take the keep or force the garrison to yield.",raid:"Break the field army or hold their line for 20 seconds. Win supplies without taking land.",defend:"Hold your town until the attackers withdraw."}[kind];
+    const enemy=kind==="defend"?[["spearmen",130],["menatarms",48],["archers",52]]:
+      kind==="raid"?[["spearmen",town.levy+24],["archers",32],["menatarms",16]]:site.guards;
+    const key=[p,turn,kind,foe,target,town.revision].join("-");
+    missions.push({key,kind,site,foe,target,title,brief,own:reserve(r.army),enemy,player:p,turn,revision:town.revision,
+      names:[r.name,enemyRuler.name],banners:[r.banner,enemyRuler.banner]});
+  }
+  if(turn%3===0)add("defend",lands(w,p).find(c=>!c.capital)||lands(w,p)[0],rivals[(turn/3-1)%rivals.length]);
+  for(const c of w.cities)if(c.owner!==p&&!c.capital)add("attack",c);
+  for(const c of w.cities)if(c.owner!==p)add("raid",c);
   return missions;
 }
-export function muster(w,player,key,battleId) {
-  const choice=orders(w,player).find(m=>m.key===key);
-  if (!choice) return null;
-  return w.rulers[player].active ??= {...choice,key:battleId};
+export function muster(w,p,key,battleId,dispatch) {
+  const r=w.rulers[p];
+  if(r.active)return r.active.key===key?r.active:null;
+  const choice=orders(w,p).find(m=>m.key===key);
+  if(!choice)return null;
+  const troops=dispatch?.troops??(dispatch?null:r.army), engines=dispatch?.engines??{};
+  const valid=(list,stock)=>list&&typeof list==="object"&&!Array.isArray(list)&&
+    Object.entries(list).every(([k,n])=>Object.hasOwn(stock,k)&&Number.isSafeInteger(n)&&n>=0&&n<=stock[k]);
+  if(!valid(troops,r.army)||!valid(engines,r.machines))return null;
+  const own=reserve(troops),train=Object.fromEntries(reserve(engines));
+  if(total(own)<20||total(own)>FIELD_LIMIT||total(reserve(train))>ENGINE_LIMIT)return null;
+  if(choice.kind!=="attack"&&Object.keys(train).length)return null;
+  const grain=provisions(total(own),countCrew(train));
+  if(r.stock.grain<grain)return null;
+  r.stock.grain-=grain;
+  for(const [k,n] of own) r.army[k]-=n;
+  for(const [k,n] of Object.entries(train))r.machines[k]-=n;
+  return r.active={...choice,key:battleId,own,train,grain};
 }
-function losses(w,side,n) {
-  for (const c of lands(w,side)) {
-    const take=Math.min(c.levy,n);
-    c.levy-=take; n-=take;
-  }
-}
-export function resolve(w,player,key,winner,casualties) {
-  const ruler=w.rulers[player],m=ruler.active;
-  if (!m || m.key!==key || ![0,1,-1].includes(winner)) return false;
-  const city=w.cities[m.target], defend=m.kind==="defend", won=winner===0, lost=winner===1;
-  let news=city.name+" held.";
-  const changed=city.revision!==m.revision;
-  if (changed) news="The town changed hands during the battle. No further losses or transfers were applied.";
-  else {
-    losses(w,player,casualties[0]); losses(w,m.foe,casualties[1]);
-    if ((m.kind==="raid" && won) || (defend && lost && city.capital)) {
-      const grain=Math.min(60,city.grain);
-      city.grain-=grain; city.levy=Math.max(0,city.levy-45);
-      const home=lands(w,defend?m.foe:player).find(c=>c.capital);
-      home.grain=Math.min(130,home.grain+grain);
-      home.levy=Math.min(capacity(home),home.levy+20);
-      news="The raid took "+grain+" grain from "+city.name+".";
-    } else if (!city.capital && ((defend && lost) || (m.kind==="attack" && won))) {
-      city.owner=defend?m.foe:player;
-      city.revision++;
-      city.levy=Math.floor(city.levy/2);
-      news=city.name+" now flies the colours of "+w.rulers[city.owner].name+".";
+export function resolve(w,p,key,winner,casualties,lostEngines={},fallen=null) {
+  const r=w.rulers[p],m=r.active;
+  if(!m||m.key!==key||![0,1,-1].includes(winner))return false;
+  const c=w.cities[m.target],defend=m.kind==="defend",won=winner===0,lost=winner===1;
+  const changed=c.revision!==m.revision;
+  let news=c.name+" held.";
+  if(m.site) {
+    // Return survivors, never the entire army on top of unspent reserves.
+    let left=Math.min(total(m.own),casualties[0]);
+    for(const [k,n] of m.own) {
+      const dead=changed?0:fallen?(fallen[k]||0):Math.min(n,left);
+      r.army[k]+=n-dead; left-=dead;
     }
-    develop(w,2);
+    for(const [k,n] of Object.entries(m.train))r.machines[k]+=n-(changed?0:lostEngines[k]||0);
   }
-  ruler.log.unshift({turn:ruler.turn,result:changed?"Orders superseded":won?"Victory":lost?"Defeat":"Draw",
+  if(changed){
+    r.stock.grain+=m.grain||0;
+    news="Another army took the town first. Your expedition returned intact.";
+  }
+  else {
+    c.levy=Math.max(20,c.levy-Math.floor(casualties[defend?0:1]/2));
+    if(m.kind==="raid"&&won) {
+      const from=w.rulers[m.foe];
+      const booty=RES.map(k=>{
+        const n=Math.min(from.stock[k],k==="gold"?120:65,Math.max(0,9999-r.stock[k]));
+        from.stock[k]-=n; r.stock[k]+=n;
+        return n+" "+k;
+      });
+      c.levy=Math.max(20,c.levy-12);
+      news="Seized "+booty.join(", ")+".";
+    } else if(!c.capital&&((defend&&lost)||(m.kind==="attack"&&won))) {
+      const prev=w.rulers[c.owner];
+      for(const job of c.queue)for(const k of RES)prev.stock[k]+=job.cost[k];
+      c.queue=[]; c.focus="mixed"; c.owner=defend?m.foe:p; c.revision++;
+      c.levy=Math.max(20,Math.floor(c.levy/2));
+      news=c.name+" now flies the colours of "+w.rulers[c.owner].name+".";
+    }
+    for(const town of lands(w,p))credit(r,town,won?2:1);
+  }
+  r.log.unshift({turn:r.turn,result:changed?"Orders superseded":won?"Victory":lost?"Defeat":"Draw",
     title:m.title,news,dead:changed?0:casualties[0]});
-  ruler.log.length=Math.min(10,ruler.log.length);
-  ruler.turn++; ruler.lastKey=key; ruler.active=null;
+  r.log.length=Math.min(10,r.log.length);r.turn++;r.lastKey=key;r.active=null;
   return true;
 }

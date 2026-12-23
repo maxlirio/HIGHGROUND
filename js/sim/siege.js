@@ -295,7 +295,7 @@ function hash(n) { let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13;
 // structural work on a target (kJ above its threshold)
 function workOn(w, e, t, kJ, ram = false) {
   if (kJ <= 0 || !alive(t)) return;
-  const S = structOf(t), W = structW(t, S, ram);
+  const S = structOf(t), W = structW(t, S, ram) * (t.b?.reinforcement || 1);
   if (t.kind === "eng") { t.e.hp -= kJ / W * t.e.hpMax; if (t.e.hp <= 0) wreck(w, t.e, "smashed"); return; }
   const b = t.b;
   if (t.kind === "mod") {

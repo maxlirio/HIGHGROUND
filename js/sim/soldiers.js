@@ -48,8 +48,14 @@ const tn = (rng, [m, sd], lo, hi) => clamp(rng.normal(m, sd), lo ?? m - 2.2 * sd
 // Human variation: most men are ordinary, a few are exceptional. Normal distributions clipped at the
 // §1 ranges; the tails are where legends come from.
 // `training` (optional, 0..1) overrides the band's skill mean (and shifts nerve/discipline with it).
+// Campaign saves from before the shot animation have no release timestamps.
+// Restore the full pool before a spawn can grow it, or a bow can loose.
+export function releaseTimes(S) {
+  return S.lastRelease ??= new Float32Array(S.cap).fill(-100);
+}
 export function spawnSoldier(S, rng, { x, y, team, unit, arm, training, armour, ammo, tick = 0, kit, weapon, nerve, mount }) {
   let id;
+  releaseTimes(S);
   if (S.free.length) id = S.free.pop();
   else { if (S.n >= S.cap) grow(S); id = S.n++; }
   const A = ARM_BY_ID[arm] || ARM_BY_ID[0];

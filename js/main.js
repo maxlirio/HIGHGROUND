@@ -108,7 +108,8 @@ import { takeField, lordStatus, lordToZone } from "./sim/avatar.js";
 import { makeCommands, commandSystems, advanceChains, ORDER_WORD } from "./game/commands.js";
 import { connectRealm, makeMirror, savedSession } from "./realm/client.js";
 import { showJoining } from "./realm/ui.js";
-import { currentMission, reportMission, SESSION, token } from "./ui/kingdom-client.js";
+import { townSiege, buildDistricts, siegeReport } from "./sim/stronghold.js";
+import { currentMission, reportMission, visitTown, request as councilRequest, SESSION, token } from "./ui/kingdom-client.js";
 import { fordConfig, missionConfig, prepareLesson } from "./ui/mission-battle.js";
 
 const PLAYER = 0;
@@ -125,15 +126,16 @@ async function boot() {
   const LIVE = params.get("live"), REALM = !!LIVE;
   const onField = !LIVE && params.get("mode") === "battle";
   let mission=null;
-  if (onField && params.has("mission")) {
+  const visiting=!LIVE && params.get("mode")==="siege" && params.has("visit");
+  if (visiting || (!LIVE && (onField||params.get("mode")==="siege") && params.has("mission"))) {
     const owner=token();
-    try { mission=await currentMission(params.get("mission")); } catch { /* the council can retry or sign in */ }
+    try { mission=visiting?await visitTown(Number(params.get("visit"))):await currentMission(params.get("mission")); } catch { /* the council can retry or sign in */ }
     const changed=()=>{ if (owner!==token()) location.replace("./play.html?kingdom"); };
     addEventListener("storage",e=>{ if(e.key===SESSION || e.key===null) changed(); });
     addEventListener("pageshow",changed);
   }
   const lesson = onField && !mission && params.has("intro");
-  if (params.has("mission") && !mission) { location.replace("./play.html?kingdom"); return; }
+  if ((params.has("mission")||visiting) && !mission) { location.replace("./play.html?kingdom"); return; }
   if ((mission || lesson) && (pickedMapId() !== "vale" || params.has("era"))) {
     params.delete("map"); params.delete("era"); location.replace("./?" + params); return;
   }
@@ -162,8 +164,9 @@ async function boot() {
   const theirs = mission ? bannerById(mission.banners[1]) : lesson ? bannerById(1) : REALM ? realmBanner(rawOf(1)) : enemyBannerFor(mine);
   // the match: difficulty and the enemy lord's temper (headless checks: ?diff=0.7&edisp=aggressive, or ?demo=start to see the screen)
   const RANKED = params.get("mode") === "ranked"; // a pitched battle against the matchmaker's foe (js/ui/ranked.js)
-  const BATTLE = params.get("mode") === "battle" || RANKED; // a pitched battle only: two armies drawn up, no towns to run
-  const SIEGE = params.get("mode") === "siege"; // a siege only: a castle, its garrison and the besieging host (js/ui/siege-run.js)
+  const townFight=!!mission?.site && mission.kind!=="raid";
+  const BATTLE = mission ? !townFight : params.get("mode") === "battle" || RANKED; // a pitched battle only: two armies drawn up, no towns to run
+  const SIEGE = mission ? townFight : params.get("mode") === "siege"; // a siege only: a castle, its garrison and the besieging host (js/ui/siege-run.js)
   // Which war (js/sim/wars.js). Chosen at the menu and carried here in the URL — ?era=ardennes&mode=battle — never
   // offered again inside a battle: three separate game modes, not four tabs in one. A war that does not field the
   // mode you asked for falls back to the Vale, so a stale or hand-typed link lands somewhere that exists.
@@ -214,7 +217,7 @@ async function boot() {
   if (SIEGE) {
     castleApi = await import("./sim/castle.js").catch(() => null);
     const settle0 = await fetch(`${MAP_DIR}/settlements.json`).then((r) => r.ok ? r.json() : null).catch(() => null);
-    scfg = await siegeCfg(map, banners, makePlaces(map, settle0, ERA), castleApi, ERA);
+    scfg = townFight ? townSiege(mission) : await siegeCfg(map, banners, makePlaces(map, settle0, ERA), castleApi, ERA);
   }
   const terrain = await loadTerrainTable();
   // the ground's texture layers: one per distinct texture used. Fetched and decoded from here on, while the world is set up
@@ -297,7 +300,12 @@ async function boot() {
     if (params.has("shot") && !params.has("demo")) setInterval(() => { const c = [0, 0], f = [0, 0]; for (let i = 0; i < w.S.n; i++) if (w.S.alive[i] && !w.units.get(w.S.unit[i])?.isWorkers) { c[w.S.team[i]]++; if (w.S.state[i] === 3) f[w.S.team[i]]++; } const cen = (t) => { let x = 0, y = 0, n = 0; for (const u of w.units.values()) if (u.team === t && !u.isWorkers && u.members.length) { x += u.ax * u.members.length; y += u.ay * u.members.length; n += u.members.length; } return [Math.round(x / n), Math.round(y / n)]; }; const eu = [...battle.cmd.units].map((id) => w.units.get(id)).filter(Boolean).map((u) => `${u.arm}:${u.order?.kind}@${Math.round(u.ax)},${Math.round(u.ay)}`).join(' '); document.title = `BATTLE ${battle.phase} us@${cen(0)} them@${cen(1)} [${eu}] t=${Math.round(w.time)}s us ${c[0]} (${f[0]} fleeing) them ${c[1]} (${f[1]} fleeing) moments ${battle.rec.moments.length}${battle.rec.outcome ? " OVER winner " + battle.rec.outcome.winner : ""}`; }, 1000);
   }
   let siege = null;
-  if (SIEGE) { generals = []; reeve = null; siege = setupSiegeRun(w, scfg, { PLAYER, places, castleApi }); } // ---- a siege: the castle, both hosts, the generals (js/sim/siege-war.js)
+  if (SIEGE) { generals = []; reeve = null; siege = setupSiegeRun(w, scfg, { PLAYER, places, castleApi });
+    if(townFight) {
+      buildDistricts(w,siege,mission);
+      if(visiting)siege.frozen=true;
+    }
+  } // ---- a siege: the castle, both hosts, the generals (js/sim/siege-war.js)
   if (reeve) { reeve.econEvery = 60; reeveThink(w, reeve, true); } // put everyone to work from the first moment
   loadingStep("towns"); await new Promise((r) => setTimeout(r, 0));
   for (let k = REALM ? 0 : +(params.get("warm") || 0); k > 0; k--) step(w); // headless checks: pre-run the sim
@@ -426,6 +434,7 @@ async function boot() {
     paintLine: (pts, key, width) => { if (!surfPaint) return; const L = surfPaint.layer(key); if (L < 0) return; const c = map.cell, R = map.res, h = width / 2;
       for (let k = 0; k + 1 < pts.length; k++) { const [ax, ay] = pts[k], [bx, by] = pts[k + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (c / 2))); for (let t = 0; t <= n; t++) { const x = ax + (bx - ax) * t / n, y = ay + (by - ay) * t / n; for (let j = Math.floor((y - h) / c); j <= Math.ceil((y + h) / c); j++) for (let i = Math.floor((x - h) / c); i <= Math.ceil((x + h) / c); i++) { if (i < 0 || j < 0 || i >= R || j >= R) continue; if (Math.hypot(i * c - x, j * c - y) <= h + c * 0.35 && !(map.water(i * c, j * c) > 0.05)) surfPaint.data[j * R + i] = L; } } } },
     flush: () => { if (surfPaint) surfPaint.tex.needsUpdate = true; } });
+  if(townFight)townGround.sync([siege.streets]);
   // what the ground shows of each town: a plan read from the land (generated) and the plots whose cottages stand
   function townsOnGround() {
     const out = [], teams = REALM ? [0] : w.teams.map((T) => T.id);
@@ -557,6 +566,7 @@ async function boot() {
     for (const L of chronQ.splice(0)) chronIn(L);
   }
   else if (battle) chron.add(`${bcfg.name}${bcfg.scenario ? ", " + bcfg.scenario.year : ""}. ${cap(battle.names.lord(1 - PLAYER))} is ${setup.hidden ? "a man you have yet to measure" : "a " + (DISPOSITIONS[setup.disposition]?.name || setup.disposition)}.`, { x: bcfg.site.x, y: bcfg.site.y });
+  else if (visiting) chron.add(mission.site.name+" · Your town", {x:siege.castle.x,y:siege.castle.y});
   else if (siege) chron.add(`${siege.cfg.name}. ${siege.att === PLAYER ? "You lay siege to it" : "You hold it"} with ${siege.roster.start[PLAYER]} men against ${siege.roster.start[1 - PLAYER]}.`, { x: siege.castle.x, y: siege.castle.y });
   else { const H0 = w.teams[PLAYER].town; chron.add(`The campaign opens. The lord of ${places.townName(1)} is ${setup.hidden ? "a man you have yet to measure" : "a " + (DISPOSITIONS[setup.disposition]?.name || setup.disposition)}.`, { x: H0.x, y: H0.y }); }
   for (const [t, o] of early.splice(0)) chron.add(t, o);
@@ -1866,8 +1876,57 @@ async function boot() {
   });
   if (battle?.live) liveUI();
   else if (battle) battleUI();
-  if (siege) siegeUI(w, siege, { camera, canvas, groundAt, toScreen, selected, refreshSel, toast, log: logEv, ping: (x, y) => markers.ping(x, y), lordUI, seen: (x, y) => canSee(V, PLAYER, x, y),
-    onNew: () => { newMatch("siege"); }, onAgain: () => { try { sessionStorage.setItem("hg.siegeAgain", JSON.stringify({ ...scfg, replayMap: pickedMapId(), era: ERA })); } catch { /* private mode */ } location.reload(); } });
+  const home="./play.html?kingdom"+(visiting?"&town="+mission.target:"");
+  let report=null, submitted=false, saving=null, councilLink;
+  function saveSiege() {
+    if(!townFight||visiting||!siege.outcome||submitted||saving)return saving;
+    report??=siegeReport(w,siege);
+    councilLink.textContent="Saving siege…";
+    saving=councilRequest("result",{key:mission.key,...report}).then(()=>{
+      submitted=true; councilLink.textContent="War council";
+    }).catch(err=>{
+      if([401,403,409].includes(err.status)){location.replace(home);return;}
+      councilLink.textContent="Retry saving";
+      toast("The siege result could not be saved. Return to the council to retry.");
+    }).finally(()=>{saving=null;});
+    return saving;
+  }
+  async function leaveSiege() {
+    if(siege.outcome&&!visiting) {
+      await saveSiege();
+      if(!submitted)return;
+    }
+    location.href=home;
+  }
+  if(townFight) {
+    councilLink=document.createElement("a");councilLink.href=home;
+    councilLink.textContent=visiting?"Manage "+mission.site.name:"War council";
+    councilLink.className="field-home";
+    councilLink.onclick=e=>{e.preventDefault();leaveSiege();};
+    $("#topbar .brand").replaceChildren(councilLink);
+    window.render_game_to_text=()=>JSON.stringify({mode:visiting?"town":"siege",town:scfg.name,
+      phase:siege.phase,castle:scfg.castle,buildings:siege.districts.map(b=>b.kind),
+      army:mission.own,engines:mission.train,guards:mission.site.guards,winner:siege.outcome?.winner});
+  }
+  if(visiting) {
+    document.body.classList.add("battle-mode","town-visit");
+    for(const id of ["#res","#buildbtn","#techbtn"])if($(id))$(id).style.display="none";
+    camera.focus(scfg.site.x,scfg.site.y);
+    camera.setView(2);camera.st.yaw=scfg.site.facing+Math.PI/2;
+    camera.goal.dist=camera.st.dist=345;
+    const bar=document.createElement("div"); bar.id="battlebar"; bar.className="town-points";
+    bar.innerHTML='<b>'+scfg.name+'</b>'+[["Keep",siege.castle],["Streets",siege.districts[0]],["Barracks",siege.districts[1]],["Overview",siege.castle]]
+      .map(([name],i)=>'<button data-tour="'+i+'">'+name+'</button>').join("");
+    bar.onclick=e=>{
+      const i=Number(e.target.dataset.tour);
+      if(!Number.isInteger(i))return;
+      const at=[siege.castle,siege.districts[0],siege.districts[1],siege.castle][i];
+      camera.focus(at.x,at.y);camera.goal.dist=i===3?345:108;
+    };
+    $("#hud").append(bar);
+  } else if (siege) siegeUI(w, siege, { camera, canvas, groundAt, toScreen, selected, refreshSel, toast, log: logEv, ping: (x, y) => markers.ping(x, y), lordUI, seen: (x, y) => canSee(V, PLAYER, x, y),
+    onVerdict:saveSiege, onNew: townFight?leaveSiege:() => { newMatch("siege"); }, onAgain: () => { try { sessionStorage.setItem("hg.siegeAgain", JSON.stringify({ ...scfg, replayMap: pickedMapId(), era: ERA })); } catch { /* private mode */ } location.reload(); } });
+
   // Compact, read-only snapshot for local battle tests. Never expose the opposing roster in live games.
   if (BATTLE && !RANKED) window.render_game_to_text = () => JSON.stringify({
     phase: battle.phase, war: ERA, field: bcfg.name, map: pickedMapId(),

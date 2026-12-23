@@ -1,0 +1,97 @@
+// The same piece of the Vale and the same building plan for visits and sieges.
+// The last coordinate is the approach to the gate in sixteenths of a turn.
+import { placeBuilding } from "./economy.js";
+import { headcount } from "./siege-war.js";
+const SITES=[
+  [560,1240,6],[880,1680,9],[3360,2680,0],[2720,2720,5],[560,2640,15],[1640,2640,7],
+  [3280,520,12],[2720,520,12],[1640,3480,9],[1800,2080,14],[1640,1040,1],[2200,1640,6]
+];
+export function townSiege(m) {
+  const {site:s,kind}=m, [x,y,f]=SITES[m.target], defend=kind!=="attack";
+  const visiting=kind==="visit";
+  // Put the expedition first so we can distinguish paid reinforcements from the town guard.
+  return {name:s.name,castleName:s.name,names:m.names, town:s,visiting,
+    site:{x,y,facing:f*Math.PI/8},castle:s.build.walls===2?"concentric":"hill",
+    playerSide:defend?"defend":"attack",season:"summer",weather:"clear",provision:s.provision,
+    garrison:defend?[...m.own,...s.guards]:s.guards,besiegers:defend?m.enemy:m.own,
+    train:visiting?{ladders:0}:defend?{ram:1,trebuchet:1,ladders:12}:{...m.train,ladders:12},
+    relief:!visiting && (defend||s.build.stores>0),lord:true};
+}
+
+// Forward and lateral offsets leave the gate road, ditch, paths for rams and
+// the line between the battery and its target clear. Extra houses line lanes.
+export function buildDistricts(w,G,m) {
+  const C=G.castle, b=m.site.build, f=C.facing, cos=Math.cos(f),sin=Math.sin(f);
+  const raised=[];
+  function plot(kind,forward,side,rotation=0) {
+    const x=C.x+cos*forward-sin*side,y=C.y+sin*forward+cos*side;
+    const house=placeBuilding(w,G.def,kind,x,y,f+rotation,true);
+    house.district=true;
+    raised.push(house);
+  }
+  for(const wall of C.sections) wall.thickMul=(wall.thickMul||1)*(.78+.3*b.walls);
+  for(const gate of C.gates)gate.reinforcement=1+.4*b.gate;
+  plot("town_hall",-16,-98);
+  plot("barracks",14,99);
+  if(b.barracks>=2)plot("archery_range",-15,102);
+  if(b.barracks>=3)plot("stables",-46,103);
+  if(b.workshop)plot("siege_workshop",48,106);
+  if(b.workshop>=2)plot("blacksmith",72,106);
+  if(b.market)plot("market",17,-99);
+  if(b.market>=2)plot("weaver",44,-99);
+  if(b.mill)plot("mill",-101,35);
+  if(b.lumber)plot("lumber_camp",-98,-38);
+  if(b.stores)plot("granary",-102,4);
+  if(b.stores>=2)plot("tithe_barn",-104,-16);
+  for(const side of [-1,1]) {
+    if(b.bows)plot("watchtower",89,side*55);
+    if(b.bows>1)plot("watchtower",-85,side*69);
+    const homes=6+2*b.hall+b.market+b.mill;
+    for(let n=0;n<homes;n++) {
+      const j=n%7,row=Math.floor(n/7);
+      plot("house",-59+20*j+4*row,side*(124+row*15+(j%2)*2),side*Math.PI/2+(j%3-1)*.12);
+    }
+    for(let j=0;j<3+b.lumber;j++)plot("house",86+j*12,side*(77+j%2*5),Math.PI/2);
+  }
+  G.districts=raised;
+  // Paint the same lanes and garden plots used by the free-building campaign.
+  const lanes=[],plots=[];
+  const xy=([u,v])=>[C.x+cos*u-sin*v,C.y+sin*u+cos*v];
+  const lane=(width,...pts)=>lanes.push({width,pts:pts.map(xy)});
+  const box=(a,b,x,y)=>[[a,b],[x,b],[x,y],[a,y]].map(xy);
+  const gate=C.gates.find(g=>g.ring==="outer")||C.gates[0];
+  const gateSide=gate?(gate.y-C.y)*cos-(gate.x-C.x)*sin:0;
+  const front=b.walls===2?91:65;
+  lane(10,[front-18,gateSide],[front,gateSide],[148,0],[246,5],[370,-12]);
+  for(const sign of [-1,1]){
+    const S=x=>sign*x;
+    lane(8,[front,gateSide],[front,S(42)],[75,S(82)],[-74,S(82)],[-84,S(55)],[-84,0]);
+    lane(7,[75,S(82)],[73,S(114)],[-74,S(114)],[-74,S(82)]);
+    lane(6,[75,S(82)],[88,S(90)],[152,S(92)]);
+    lane(5,[0,S(81)],[0,S(114)]);
+    lane(4,[-73,S(113)],[-72,S(150)],[66,S(150)],[73,S(113)]);
+    lane(4,[-84,S(55)],[-106,S(55)],[-111,S(14)],[-85,0]);
+    for(let j=0;j<7;j++) {
+      const u=-66+j*20;
+      plots.push({toft:box(u,S(118),u+17,S(133)),croft:box(u,S(153),u+17,S(172+j%3*6))});
+    }
+    for(let j=0;j<4;j++){
+      const u=-64+j*34;
+      plots.push({toft:box(u,S(87),u+29,S(106)),croft:box(u,S(66),u+29,S(77))});
+    }
+  }
+  G.streets={id:"council",plan:{plots,lanes},built:new Set(plots.keys())};
+  const remaining=Object.fromEntries(m.own);
+  G.expedition=[];
+  for(const u of G.units[0])for(const id of u.members) {
+    if(remaining[u.arm]>0) { remaining[u.arm]--; G.expedition.push([id,u.arm]); }
+  }
+  G.train=(w.siege?.engines||[]).filter(e=>e.team===0&&Object.hasOwn(m.train,e.kind));
+}
+export function siegeReport(w,G) {
+  const {winner,how}=G.outcome,fallen={},lostEngines={};
+  const {lost}=headcount(w,G);
+  for(const [id,k] of G.expedition)if(!w.S.alive[id]||w.S.team[id]!==0)fallen[k]=(fallen[k]||0)+1;
+  for(const e of G.train)if(e.state==="burnt"||e.team!==0||e.abandoned)lostEngines[e.kind]=(lostEngines[e.kind]||0)+1;
+  return {winner,how,losses:lost,lostEngines,fallen};
+}

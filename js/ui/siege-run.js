@@ -77,6 +77,7 @@ export function siegeUI(w, G, deps) {
 
   // ---------------------------------------------------------------- the end
   G.onEnd = (O) => {
+    deps.onVerdict?.();
     const won = O.winner === P; waiting = null; veil.hidden = true; terms.hidden = true;
     document.querySelector("#battleend")?.remove();
     const endc = document.createElement("div"); endc.id = "battleend"; endc.className = won ? "won" : "lost";
@@ -104,6 +105,10 @@ export function siegeUI(w, G, deps) {
     m.querySelector("[data-close]").onclick = () => { m.hidden = true; m.classList.remove("am-modal"); };
     m.querySelector("[data-again]").onclick = () => deps.onAgain?.();
     m.querySelector("[data-new]").onclick = () => deps.onNew?.();
+    if(G.cfg.town) {
+      m.querySelector("[data-new]").textContent="War council";
+      m.querySelector("[data-again]").hidden=true;
+    }
   }
   G.reckoning = () => G.outcome && reckoning(G.outcome);
 
@@ -240,6 +245,13 @@ export function siegeUI(w, G, deps) {
   if (G.cfg.lord && deps.lordUI) setTimeout(() => { // he is with his men from the start (in the camp, or in the bailey)
     const K = C.keep, spot = me === "attack" ? { x: G.camp.x, y: G.camp.y } : { x: (C.x + (K?.x ?? C.x)) / 2 + 6, y: (C.y + (K?.y ?? C.y)) / 2 + 6 };
     const u = takeLordAt(spot.x, spot.y); if (u && me === "defend") dismount(u);
+    // Taking the field briefly follows the lord. Reframe on the keep and
+    // approach so the town is visible when a campaign siege opens.
+    if(G.cfg.town) {
+      const d=me==="attack"?97:0;
+      cam.focus(C.x+Math.cos(C.facing)*d,C.y+Math.sin(C.facing)*d);
+      cam.st.dist=cam.goal.dist=me==="attack"?465:345;
+    }
   }, 50);
 
   // ---------------------------------------------------------------- the panel
@@ -265,7 +277,7 @@ export function siegeUI(w, G, deps) {
       ${btn("callOff", "Call off the assault", "sound the recall", !st.assault?.on)}${btn("reserve", "Send in the reserve", "the companies still in the lines (or the selected) follow the first wave in", !st.assault?.on && G.phase !== "inside" && G.phase !== "keep")}${btn("stormKeep", C.keep?.ward ? "Storm the inner ward" : "Storm the keep", "every company inside the walls (or the selected) goes at the last refuge", G.phase !== "inside" && G.phase !== "keep")}</div>
       <div class="sgp-row">${btn("lordAssault", "⚑ Lead it yourself", "your lord and his household go up the ladders or into the breach with the stormers (Tab: his view)")}${btn("terms", "Offer terms", "send a herald: yield, and march out free", !!G.terms?.open)}</div></div>
       <div class="sgp-sec"><div class="sgp-h">The works <small>${st.ladders} ladders</small></div>
-      <div class="sgp-row">${Object.entries(SW.WORKS).filter(([k]) => k !== "fill" || C.sections.some((b) => SW.moatBefore(w, G, b))).map(([k, W]) => { const q = G.works.find((x) => x.kind === k && !x.done); return btn("build", q ? `${W.name} ${Math.round(q.prog * 100)}%` : `${W.name} <small>${W.days} d</small>`, W.note, !!q, `data-what="${k}"`); }).join("")}</div></div>`;
+      <div class="sgp-row">${Object.entries(SW.WORKS).filter(([k]) => !G.cfg.town || !SW.ENGINES.includes(k) || k==="mantlet").filter(([k]) => k !== "fill" || C.sections.some((b) => SW.moatBefore(w, G, b))).map(([k, W]) => { const q = G.works.find((x) => x.kind === k && !x.done); return btn("build", q ? `${W.name} ${Math.round(q.prog * 100)}%` : `${W.name} <small>${W.days} d</small>`, W.note, !!q, `data-what="${k}"`); }).join("")}</div></div>`;
     else orders = `<div class="sgp-sec"><div class="sgp-h">The garrison <small>${sel().length ? `the ${sel().length} selected ${sel().length === 1 ? "company" : "companies"}` : "select companies for most of these"}</small></div>
       <div class="sgp-row">${btn("manPick", "Man the walls…", "the selected companies up onto the stretch you click")}${btn("holdBreach", "Hold the breach", "the selected companies behind the breach", !SW.breaches(G).length)}
       ${btn("barricade", "Barricade the breach", "a work party throws timber and rubble across the gap", !SW.breaches(G).some((q) => !q.plug))}${btn("sally", "Sally…", "the selected companies out to burn the engine you click, and back")}
@@ -292,6 +304,12 @@ export function siegeUI(w, G, deps) {
     if (html === lastHtml) return; lastHtml = html;
     const sc = panel.scrollTop; panel.innerHTML = html; panel.scrollTop = sc;
     panel.classList.toggle("folded", !!open.fold);
+    if(G.cfg.town&&me==="attack"&&!G.outcome){
+      const withdraw=document.createElement("button");
+      withdraw.textContent="Lift siege and return";
+      withdraw.onclick=()=>{if(confirm("End this siege in defeat and bring your surviving troops home?"))SW.end(w,G,G.def,"abandoned","the army withdrew");};
+      panel.append(withdraw);
+    }
     panel.querySelector("[data-fold]").onclick = () => { open.fold = !open.fold; lastHtml = ""; render(); };
     panel.querySelectorAll("details[data-open]").forEach((d) => d.addEventListener("toggle", () => { open[d.dataset.open] = d.open; }));
     panel.querySelectorAll("[data-act]").forEach((b) => b.onclick = () => {

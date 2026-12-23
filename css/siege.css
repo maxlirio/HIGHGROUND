@@ -62,3 +62,11 @@ body.sgpick #view { cursor: crosshair !important; }
 @media (max-width: 1000px) { .sg-reck .am-grid { grid-template-columns: 1fr; } #siegepanel { width: 300px; } }
 /* the chronicle stays clear of the View panel above it (both on the right; the panel is ~500 px tall) */
 body.siege-mode #chron { max-height: max(120px, min(34vh, calc(100vh - 580px))); }
+
+#battlebar.town-points { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; padding:8px; pointer-events:auto; }
+.town-points b { font:600 19px var(--display); color:var(--gold); margin-right:12px; }
+.town-visit #siegebar { display:none; }
+
+.town-visit #topbar button,.town-visit #labels,.town-visit #chron { display:none !important; }
+.town-visit #battlebar.town-points { position:absolute; left:50%; transform:translateX(-50%); right:auto; max-width:62vw; width:max-content; }
+@media(max-width:850px) { .town-visit #battlebar.town-points { top:auto; bottom:12px; max-width:92vw; } }
