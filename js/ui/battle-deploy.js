@@ -64,17 +64,18 @@ export function makeDeploy(w, B, deps) {
     if (!drag) return; if (drag.moved && R) R.move(drag.u); else if (drag.moved && drag.had) plantStakes(w, drag.u); drag = null; deps.refreshVision(); render();
   };
   const onKey = (e) => {
-    if (!picked || e.target.closest?.("input,textarea")) return;
+    if (e.target.closest?.("input,textarea,button,select,summary,a")) return;
+    if (e.key === "Enter") { advance(); return; }
+    if (!picked) return;
     if (e.key === "[" || e.key === ",") turn(picked, 0.3927); if (e.key === "]" || e.key === ".") turn(picked, -0.3927);
-    if (e.key === "Enter") advance();
   };
   addEventListener("pointerdown", onDown, true); addEventListener("pointermove", onMove, true); addEventListener("pointerup", onUp, true); addEventListener("keydown", onKey);
   function pick(u) { picked = u; deps.selected.clear(); if (u) deps.selected.add(u.id); deps.refreshSel?.(); render(); }
   // ---- the panels
   const bar = el("div", "deploybar"), panel = el("div", "deploypanel"), scouts = el("div", "scoutpanel");
   const cfg = B.cfg, foeSide = 1 - side, foeD = cfg.sides[foeSide];
-  bar.innerHTML = `<div class="db-k">Deployment</div><div class="db-t">Draw up ${cfg.sides[side].name} on your ground <span class="db-dim">(the lit ground is yours)</span></div>
-    <div class="db-h">Drag a company to move it · pick one and click the ground to send it · <kbd>[</kbd> <kbd>]</kbd> turn it · the enemy is drawing up opposite</div>
+  bar.innerHTML = `<div class="db-k">Deployment</div><div class="db-t">Deploy ${cfg.sides[side].name} in the highlighted zone</div>
+    <div class="db-h">Drag a company or select it and click the ground. Rotate with <kbd>[</kbd> <kbd>]</kbd></div>
     <button class="db-go on" data-advance>Sound the advance <kbd>Enter</kbd></button>`;
   const advanceBtn = bar.querySelector("[data-advance]");
   advanceBtn.onclick = advance;
@@ -84,8 +85,8 @@ export function makeDeploy(w, B, deps) {
   }
   const guide = deps.guide;
   if (guide) {
-    bar.querySelector(".db-k").textContent = "First battle · Stane Ford";
-    bar.querySelector(".db-t").textContent = "Keep 12 enemies from holding your bank for 15 seconds. Relief arrives in three minutes.";
+    bar.querySelector(".db-k").textContent = "Hold the Ford";
+    bar.querySelector(".db-t").textContent = "Hold for 3 minutes. If 12 enemies hold your bank for 15 seconds, you lose.";
     const order = document.createElement("button");
     order.className = "db-go"; order.dataset.lesson = "";
     advanceBtn.before(order);
@@ -98,12 +99,13 @@ export function makeDeploy(w, B, deps) {
     if (!guide) return;
     const clear = guide.visible(), selected = picked === guide.bows;
     const order = bar.querySelector("[data-lesson]");
+    bar.querySelector(".db-k").textContent = "Hold the Ford · Step " + (clear ? 3 : selected ? 2 : 1) + " of 3";
     order.hidden = clear;
     order.textContent = selected ? "Move to the rise" : "Select longbows";
     bar.querySelector(".db-h").textContent = clear
       ? "The bows can see the crossing. Leave the spears in front and sound the advance."
-      : selected ? "Drag the bows onto open ground or use the rise. Watch their sight line to the crossing."
-        : "The bows cannot see the crossing. Select them to find a firing position.";
+      : selected ? "Drag the longbows to clear ground or send them up the rise."
+        : "Your longbows need a clear view of the crossing.";
     advanceBtn.hidden = !clear;
   }
   function render() {

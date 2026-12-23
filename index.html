@@ -12,9 +12,12 @@
 </script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+<link rel="preload" as="image" href="assets/ui/vale.webp">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/battle.css">
 <link rel="stylesheet" href="css/siege.css">
+<link rel="stylesheet" href="css/vale.css">
+<link rel="stylesheet" href="css/field.css">
 <script>
 // three.js 0.170: the local copy in vendor/three (the realm box has no internet; Pages and the Mac app ship it too),
 // the CDN only when that copy is missing. (An importmap can't fall back by itself, so it is written here.)
@@ -27,7 +30,7 @@
 })();
 </script>
 </head>
-<body>
+<body class="entering">
 <canvas id="view"></canvas>
 <div id="labels"></div>
 <div id="selbox" hidden></div>
@@ -45,15 +48,19 @@
     <div class="ovtitle">View <small>(V)</small></div>
     <div class="views"><button data-view="0">Map</button><button data-view="1" class="on">Eagle</button><button data-view="2">Oblique</button><button data-view="3">Ground</button></div>
     <div class="ovhint">R/F tilt · Q/E rotate · ⌥-drag orbit</div>
-    <div class="views quality" title="Render quality: Low for older laptops, High for a strong GPU (anti-aliasing changes on reload)"><button data-quality="low">Low</button><button data-quality="medium" class="on">Medium</button><button data-quality="high">High</button></div>
+    <details class="preferences"><summary>Sound &amp; graphics</summary>
+      <div class="views quality" title="Render quality: Low for older laptops, High for a strong GPU (anti-aliasing changes on reload)"><button data-quality="low">Low</button><button data-quality="medium" class="on">Medium</button><button data-quality="high">High</button></div>
+    </details>
     <div class="ovtitle">Battlefield</div>
-    <button data-ov="none" class="on">Off</button>
-    <button data-ov="elevation" title="Contours, and ground higher or lower than round about">Height</button>
-    <button data-ov="defensible" title="Where a line stands well, and low ground that is overlooked">Strong ground</button>
-    <button data-ov="cover" title="Walls and buildings that stop arrows; woods and hedges that hide men">Cover</button>
-    <button data-ov="going" title="How fast men march here: mud, woods, slopes, deep water">Going</button>
-    <button data-ov="charge" title="Where a cavalry charge breaks">Cavalry</button>
-    <button data-ov="los" title="What the selected company can see, and the dead ground hidden from it">Line of sight</button>
+    <div class="layers">
+      <button data-ov="none" class="on">Off</button>
+      <button data-ov="elevation" title="Contours, and ground higher or lower than round about">Height</button>
+      <button data-ov="defensible" title="Where a line stands well, and low ground that is overlooked">Strong ground</button>
+      <button data-ov="cover" title="Walls and buildings that stop arrows; woods and hedges that hide men">Cover</button>
+      <button data-ov="going" title="How fast men march here: mud, woods, slopes, deep water">Going</button>
+      <button data-ov="charge" title="Where a cavalry charge breaks">Cavalry</button>
+      <button data-ov="los" title="What the selected company can see, and the dead ground hidden from it">Line of sight</button>
+    </div>
   </div>
   <div id="selinfo" hidden></div>
   <div id="selbar" hidden></div>

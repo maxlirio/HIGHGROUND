@@ -192,5 +192,4 @@ body.battle-mode #battlebar .bb-name { min-width:0; overflow:hidden; text-overfl
 }
 
 body.battle-mode:has(#deploybar) #scoutpanel { left:12px; }
-body.battle-mode:has(#deploybar) #overlays .quality { display:none; }
 body.battle-mode #overlays { overscroll-behavior:contain; }
