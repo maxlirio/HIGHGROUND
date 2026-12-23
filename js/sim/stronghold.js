@@ -23,7 +23,10 @@ export function townSiege(m) {
 export function buildDistricts(w,G,m) {
   const C=G.castle, b=m.site.build, f=C.facing, cos=Math.cos(f),sin=Math.sin(f);
   const raised=[];
+  // The civic and military quarters face opposite ways from town to town.
+  const mirror=(m.target%3===0?-1:1);
   function plot(kind,forward,side,rotation=0) {
+    side*=mirror;
     const x=C.x+cos*forward-sin*side,y=C.y+sin*forward+cos*side;
     const house=placeBuilding(w,G.def,kind,x,y,f+rotation,true);
     house.district=true;
@@ -42,16 +45,25 @@ export function buildDistricts(w,G,m) {
   if(b.mill)plot("mill",-101,35);
   if(b.lumber)plot("lumber_camp",-98,-38);
   if(b.stores)plot("granary",-102,4);
-  if(b.stores>=2)plot("tithe_barn",-104,-16);
+  if(b.stores>=2)plot("tithe_barn",-150,-14);
+  plot("temple",-105,-71);
+  // A single curtain has room for cottages along the inside of the ring road.
+  if(b.walls<2)for(const flank of [-1,1])for(let n=0;n<6;n++)
+    plot("house",-46+17*n,flank*(68+(m.target+n)%3),Math.PI/2);
+  for(let n=0;n<5;n++)plot("house",-123,-51+n*15,.08*(n-2));
   for(const side of [-1,1]) {
     if(b.bows)plot("watchtower",89,side*55);
     if(b.bows>1)plot("watchtower",-85,side*69);
-    const homes=6+2*b.hall+b.market+b.mill;
+    const homes=Math.min(14,7+2*b.hall+b.market+b.mill+(m.target%3));
     for(let n=0;n<homes;n++) {
       const j=n%7,row=Math.floor(n/7);
       plot("house",-59+20*j+4*row,side*(124+row*15+(j%2)*2),side*Math.PI/2+(j%3-1)*.12);
     }
     for(let j=0;j<3+b.lumber;j++)plot("house",86+j*12,side*(77+j%2*5),Math.PI/2);
+    for(let j=0;j<4;j++)plot("house",102+j*14,side*(53-j*4),.45*side);
+    if(b.mill>=2)plot("house",-72,side*98);
+    if(b.market>=3)plot("house",78,side*140);
+
   }
   G.districts=raised;
   // Paint the same lanes and garden plots used by the free-building campaign.
@@ -68,6 +80,7 @@ export function buildDistricts(w,G,m) {
     lane(8,[front,gateSide],[front,S(42)],[75,S(82)],[-74,S(82)],[-84,S(55)],[-84,0]);
     lane(7,[75,S(82)],[73,S(114)],[-74,S(114)],[-74,S(82)]);
     lane(6,[75,S(82)],[88,S(90)],[152,S(92)]);
+    lane(7,[79,S(68)],[114,S(61)],[148,S(53)],[159,0]);
     lane(5,[0,S(81)],[0,S(114)]);
     lane(4,[-73,S(113)],[-72,S(150)],[66,S(150)],[73,S(113)]);
     lane(4,[-84,S(55)],[-106,S(55)],[-111,S(14)],[-85,0]);

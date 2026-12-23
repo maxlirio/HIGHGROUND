@@ -152,7 +152,7 @@ try {
     assert.match(await page.locator(".k-caption").innerText(),/57 guards/);
     await capture("defences");
     await page.locator("[data-town='1']").click();
-    await page.locator("[data-group=focus]").click();
+    await page.locator(".k-choose [data-group=focus]").click();
     await page.locator("[data-item=timber]").click();
     await visible("[data-item=timber][aria-pressed=true]");
     await page.locator("[data-town='0']").click();
