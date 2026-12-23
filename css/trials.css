@@ -40,6 +40,10 @@ body[data-page="path"] .vista::after {background:#061016a8;}
 .finish p { margin:20px 0; }
 .flying { stroke-dasharray:.1 1; stroke-dashoffset:.1; animation:flight .5s .72s ease-in 1; }
 @keyframes flight { to { stroke-dashoffset:-1; } }
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.still) .ridge-hit { animation:mark-impact .15s 1.18s backwards; }
+  @keyframes mark-impact { from { opacity:0; } to { opacity:1; } }
+}
 .still .flying { animation:none; }
 @media(prefers-reduced-motion:reduce) { .flying {animation:none;} }
 @media(max-width:900px) {
@@ -51,7 +55,7 @@ body[data-page="path"] .vista::after {background:#061016a8;}
   #path .trail::before { top:16px; }
   #path .trail button small { letter-spacing:0; font-size:11px; }
   #path { padding:12px; }
-  .score { font-size:13px; }
+  .score { font-size:13px; white-space:nowrap; }
   .score b { display:block; }
   .choices button { padding:10px 3px; }
 }

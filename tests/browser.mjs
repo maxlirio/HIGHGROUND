@@ -98,6 +98,7 @@ try {
       return page.evaluate(()=>JSON.parse(window.render_game_to_text()).puzzle);
     };
     assert.equal((await play(0,"fire")).result.ok,false);
+    assert.equal(await page.locator(".ridge-hit").count(),1);
     await page.locator("[data-hint]").click();
     await visible(".clue");
     await page.locator("[data-next]").click();
@@ -114,6 +115,7 @@ try {
       assert.equal(snap.result.ok,true,snap.field);
       await fits();
       if (snap.field==="Below the Skyline") await capture("skyline");
+      if (snap.stage===2) assert.equal(await page.locator("[data-post]").count(),2);
       await page.locator("[data-next]").click();
     }
     await visible(".finish");

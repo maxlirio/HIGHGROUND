@@ -1071,6 +1071,11 @@ export function makeFigures(scene, map, { cap = 4096, base = "", lod1At = LOD1_A
         const down = S.posture[i] !== 0 && !mounted;
         if (down && !m.knocked[i] && F.idx.knock !== undefined) { m.knocked[i] = 1; if (now - m.knockT[i] < 0.5) m.yaw[i] = m.knockYaw[i]; if (m.thrown[i] !== 1) startAct(i, F, F.idx.knock, now, A_KNOCK); else m.akind[i] = A_KNOCK, m.act[i] = F.idx.knock, m.actT0[i] = now - 5; }
         if (!down && m.knocked[i]) { m.knocked[i] = 0; if (F.idx.getup !== undefined) startAct(i, F, F.idx.getup, now, A_GETUP); }
+        // A voluntary rise uses the baked get-up motion without a knockdown or an injury.
+        if (seen && !down && !mounted && !fighting && m.akind[i]===A_NONE && m.clip[i]===F.idx.fall_fwd &&
+            m.lastPh[i] > 0.59 && F.idx.getup !== undefined && w.units.get(S.unit[i])?.stance !== "prone") {
+          startAct(i, F, F.idx.getup, now, A_GETUP);
+        }
         // -- blows: the sim's next blow time (S.nextAtk) is known in advance; wind the strike up so its contact
         // frame lands on it. A change of S.nextAtk means the last one was struck (unless the sim reports it).
         const na = S.nextAtk[i];
@@ -1149,8 +1154,9 @@ export function makeFigures(scene, map, { cap = 4096, base = "", lod1At = LOD1_A
           // Lower over the elbows in file order, then hold with a small breathing cycle.
           const C = F.clip.fall_fwd;
           ci = F.idx.fall_fwd;
-          const elapsed = now - (m.clip[i] === ci ? m.t0[i] : (m.t0[i] = now)) - hash(nm*7)*0.18;
-          phase = Math.min(1-1/C.frames, 0.85 + 0.012*Math.sin(now*2+nm), Math.max(0,elapsed)*1.28);
+          if (!seen || m.clip[i] !== ci) m.t0[i] = seen ? now : now - 1;
+          const elapsed = now - m.t0[i] - hash(nm*7)*0.18;
+          phase = Math.min(1-1/C.frames, 0.71 + 0.016*Math.sin(now*2+nm), Math.max(0,elapsed)*1.28);
         }
         const shootClip = mounted ? (F.idx.ride_shoot !== undefined ? "ride_shoot" : null) : (F.idx.shoot !== undefined ? "shoot" : null);
         if (shootClip && !takingCover && (still || mounted)) {
@@ -1289,7 +1295,7 @@ export function makeFigures(scene, map, { cap = 4096, base = "", lod1At = LOD1_A
       }
       const o = put(F, lod, X, h, -Y, yaw, ci, phase, scale, bits, look, d1, d2, fade, q, m.pclip[i], m.pphase[i], pw, kb2);
       if (o >= 0 && d < ARROW_NEAR && perMan.has(i)) F.drawnAt.set(i, lod * 1e7 + o);
-      shadow(X, h, -Y, fade, 1, dying && phase > 0.6 || m.akind[i] === A_KNOCK);
+      shadow(X, h, -Y, fade, 1, (dying || ci===F.idx.fall_fwd) && phase > 0.6 || m.akind[i] === A_KNOCK);
       if (fighting && lod === 0 && Math.random() < dt * 0.012) fx.patch(X + (Math.random() - 0.5) * 1.5, Y + (Math.random() - 0.5) * 1.5, 0.8 + Math.random() * 0.6, false, w.time);   // the press tramples the ground
     }
     // pphase bookkeeping for the next frame's cross-fades

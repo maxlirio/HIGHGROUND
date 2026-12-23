@@ -76,6 +76,13 @@ function field(q) {
   maps.set(q,map);
   return map;
 }
+// Draw the shot up to the same terrain sample that broke line of sight.
+export function intercept(q,p,move) {
+  const out=move==="fire", a=out?[p.x,p.y]:q.foe, b=out?q.foe:[p.x,p.y];
+  let stop=null;
+  field(q).los(a[0]/2,a[1]/2,2.2,b[0]/2,b[1]/2,heightOf(move),null,(x,y)=>{stop=[2*x,2*y];});
+  return stop;
+}
 export function inspect(q,p) {
   const at=[p.x,p.y], [x,y]=q.foe, map=field(q);
   const visible = stance=>map.los(x/2,y/2,2.2,p.x/2,p.y/2,heightOf(stance));

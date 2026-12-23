@@ -1,4 +1,4 @@
-import { trials, inspect, resolveTrial, tactics } from "../sim/trials.js";
+import { trials, inspect, intercept, resolveTrial, tactics } from "../sim/trials.js";
 import { GLYPHS } from "./glyphs.js";
 
 const key="hg.trials.1", letters="ABC", count=trials.length;
@@ -24,6 +24,8 @@ function mapArt(q,stage,selected,prior,result,move) {
   const [x,y]=prior && s.unit===q.steps[stage-1].unit ? [prior.x,prior.y] : q.start;
   const red=s.kind==="trap"?"horse":winter?"rifle":"sword";
   const shot=move==="fire", from=selected&&[selected.x,selected.y];
+  const flight=result && (shot || (s.kind==="hide" && move==="prone"));
+  const stop=flight && intercept(q,selected,move);
   let seed=37;
   const rand=()=>((seed=seed*16807%2147483647)/2147483647);
   function wood(cx,cy,r,n) {
@@ -62,10 +64,11 @@ function mapArt(q,stage,selected,prior,result,move) {
     ${pin(s.glyph,x,y,false,"our-piece")}
     ${pin(red,ex,ey,true,"enemy-piece")}
     <text text-anchor="middle" x="${ex}" y="${ey-32}" font-size="17" font-weight="bold" fill="#6f2419" stroke="#f4e8bf" stroke-width="4" paint-order="stroke">${q.enemy}</text>
-    ${result && (shot || s.kind==="hide") ? `<path class="flying" d="M${shot?from:q.foe}L${shot?q.foe:from}" stroke="${shot?"#143c70":"#882419"}" stroke-width="4" pathLength="1"/>`:""}
+    ${flight ? `<path class="flying" d="M${shot?from:q.foe}L${stop || (shot?q.foe:from)}" stroke="${shot?"#143c70":"#882419"}" stroke-width="4" pathLength="1"/>`:""}
+    ${stop ? `<g class="ridge-hit" transform="translate(${stop})"><circle r="12" fill="#f6e8c7" stroke="#632015" stroke-width="2"/><path d="M-6-6L6 6M6-6L-6 6" stroke="#902d21" stroke-width="4"/></g>`:""}
     <rect x="6" y="6" width="588" height="368" fill="none" stroke="#493223" opacity=".65"/>
   </svg>
-  ${q.posts.map((p,i)=>`<button class="post" data-post="${i}" aria-label="${letters[i]} · ${p.name}" title="${p.name}" aria-pressed="${selected===p}" style="${at(p.x,p.y)}" ${result?"disabled":""}>${letters[i]}</button>`).join("")}`;
+  ${q.posts.map((p,i)=>p===prior?"":`<button class="post" data-post="${i}" aria-label="${letters[i]} · ${p.name}" title="${p.name}" aria-pressed="${selected===p}" style="${at(p.x,p.y)}" ${result?"disabled":""}>${letters[i]}</button>`).join("")}`;
 }
 
 export function mountPath(el,signal) {
@@ -88,7 +91,7 @@ export function mountPath(el,signal) {
         <small>Order ${stage+1} of ${q.steps.length} &nbsp; · &nbsp; ${s.unit}</small>
         <p>${s.goal}</p>
         ${result ? `<div role="status" class="verdict ${good?"pass":""}"><b>${good?final?"Field won &nbsp; "+"★".repeat(3-Number(missed)-Number(hint)):"Well played":"Try a different order"}</b><p>${result.text}</p></div>`
-          : `<div class="reading" aria-live="polite">${post?`<b>${post.name}</b> · ${r.cover?"Woods":"Open"}<br>${q.road&&s.kind==="trap"?Math.round(r.closest)+" m from the road":Math.round(r.range)+" m from the enemy"} · ${r.seen?"In sight":"Out of sight"}`:"Choose A, B or C on the map."}</div>
+          : `<div class="reading" aria-live="polite">${post?`<b>${post.name}</b> · ${r.cover?"Woods":"Open"}<br>${q.road&&s.kind==="trap"?Math.round(r.closest)+" m from the road":Math.round(r.range)+" m from the enemy"} · ${r.seen?"In sight":"Out of sight"}`:prior?"Choose a new position on the map.":"Choose A, B or C on the map."}</div>
           <div class="choices">${s.moves.map(m=>`<button data-tactic="${m}" aria-pressed="${move===m}">${tactics[m]}</button>`).join("")}</div>`}
         ${hint&&!good?`<p class="clue">${s.hint}</p>`:""}
         <div class="trial-controls">

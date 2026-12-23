@@ -188,13 +188,13 @@ export function openOrderPopup(el, w, screen, point, onChoose, onCancel, opts = 
     <button class="x" data-cancel title="Cancel (X)">✕</button>
     <h4>${c.work?.b ? BUILDINGS[c.work.b.kind]?.name || A.name : c.workshop ? BUILDINGS[c.workshop.kind]?.name || A.name : A.name} · ${Math.round(A.h)} m</h4>
     ${opts.facing !== undefined ? `<div class="facing"><span class="dial" style="transform:rotate(${(-opts.facing * 180 / Math.PI).toFixed(0)}deg)">➜</span> Facing ${compass(opts.facing)} · front about ${Math.round(opts.frontage)} m</div>` : `<div class="facing tip">Right-drag the ground to set their facing</div>`}
-    <div class="terr">Rise ${A.prominence >= 0 ? "+" : ""}${A.prominence.toFixed(0)} m · slope ${Math.round(Math.atan(A.slope) * 57.3)}° · cover ${pct(A.cover)} · defensibility <b>${pct(A.defensible)}</b>${A.notes.length ? "<br>" + A.notes.slice(0, 2).map((n) => "• " + n).join("<br>") : ""}</div>
+    <div class="terr">Rise ${A.prominence >= 0 ? "+" : ""}${A.prominence.toFixed(0)} m · slope ${Math.round(Math.atan(A.slope) * 57.3)}° · cover ${pct(A.cover)}${c.canHide ? " · concealment "+pct(A.conceal) : ""} · defensibility <b>${pct(A.defensible)}</b>${A.notes.length ? "<br>" + A.notes.slice(0, 2).map((n) => "• " + n).join("<br>") : ""}</div>
     ${opts.castle?.length ? `<div class="sub">${opts.castleTitle || "Castle"}</div><div class="grid siege">${opts.castle.map((o) => btn(o.kind, o.label, o.hint)).join("")}</div>` : ""}
     <div class="grid main">${main.join("")}</div>
     ${more.length ? `<div class="grid more">${more.join("")}</div>` : ""}
     <div class="seg"><span>Formation</span>${fms.map((k) => `<button data-f="${k}">${FORMATIONS[k].name.replace("Deep block", "Deep")}</button>`).join("")}</div>
     <div class="seg"><span>Pace</span><button data-p="march" class="on">March</button><button data-p="quick">Quick</button><button data-p="charge">Run</button></div>
-    ${c.missile ? `<div class="seg"><span>Bows</span><button data-k="loose">At will</button><button data-k="volley">Volleys</button><button data-k="holdfire">Hold fire</button></div>` : ""}
+    ${c.missile ? `<div class="seg"><span>Fire</span><button data-k="loose">At will</button><button data-k="volley">Volleys</button><button data-k="holdfire">Hold fire</button></div>` : ""}
     <label class="chain"><input type="checkbox" id="append" ${opts.append ? "checked" : ""}> Add as next step <small>Shift-click does this</small></label>`;
   let formation = null, pace = "march";
   el.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { formation = formation === b.dataset.f ? null : b.dataset.f; el.querySelectorAll("[data-f]").forEach((x) => x.classList.toggle("on", x.dataset.f === formation)); });

@@ -25,15 +25,20 @@ export function inCover(w,u) {
   }
   return n > 0 && sheltered >= n * 0.6;
 }
+export function takingPosition(u) {
+  return u.order?.kind === "prone" || u.order?.kind === "ambush";
+}
 export function clearStance(u) {
-  if (!u.stance) return;
+  if (!u.stance && !takingPosition(u)) return;
+  u.coverWait = null;
   u.stance = null;
   if (u.c) { u.c.mT = 0; u.c.mtgt = null; u.c.noTargetSince = 0; }
-  if (u.order.kind === "ambush" || u.order.kind === "prone") u.order = { ...u.order, kind:"hold" };
+  if (takingPosition(u)) u.order = { ...u.order, kind:"hold" };
 }
 export function settle(w,u,kind) {
   if (!eligible(u) || u.moving || u.path?.length) return false;
   if (kind === "ambush" && !inCover(w,u)) return false;
+  u.coverWait = null;
   u.stance = kind;
   u.fireAt = null; u.shootMove = false;
   if (u.c) { u.c.mtgt = null; u.c.nextVolley = 0; }
@@ -52,7 +57,12 @@ export function fieldTick(w,u,apply) {
   if (!u.stance) {
     if (u.path?.length || u.moving) return;
     if (!settle(w,u,kind)) {
-      u.order = { ...u.order, kind:"hold" };
+      // The banner reaches its last waypoint before the rear files. Stay visible while they catch up.
+      if (kind === "ambush" && eligible(u) && screened(w,u.ax,u.ay)) {
+        u.coverWait ??= w.time;
+        if (w.time - u.coverWait < 5) return;
+      }
+      clearStance(u);
       w.events.push({kind:"exposed",unit:u.id,team:u.team});
       return;
     }

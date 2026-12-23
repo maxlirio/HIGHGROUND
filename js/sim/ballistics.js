@@ -1,4 +1,4 @@
-import { LOW, heightOf, clearStance } from "./fieldcraft.js";
+import { LOW, heightOf, clearStance, takingPosition } from "./fieldcraft.js";
 // Missiles (docs/combat-research.md §9): point-mass ballistics with quadratic drag, lowest-trajectory
 // solutions tabulated per missile and height difference, area vs aimed dispersion, arrows resolved at
 // impact against the men actually standing under the falling shaft (plan footprint + silhouette at the
@@ -102,7 +102,7 @@ export function missileUnit(w, cs, u) {
   const S = w.S, c = u.c; if (!c) return;
   const A = ARM_BY_ID[S.arm[u.members[0]]]; if (!A.missile || c.broken) return;
   const key = A.missile, M = MISSILES[key], t = w.time, rng = w.rng;
-  if (u.stance || u.holdFire || u.fireMode === "hold") return;
+  if (u.stance || (w.fieldcraft && takingPosition(u)) || u.holdFire || u.fireMode === "hold") return;
   if (u.fireMode === "volley" && u.volleyAt) return volleyUnit(w, cs, u, A, key, M);
   // target choice every 2 s: nearest visible enemy body in range, cavalry coming at us first; never
   // into a melee where our own men stand (§9 — the archers stop when the lines meet)
@@ -180,7 +180,7 @@ function clearShot(w,u,tgt) {
 }
 export function setFireMode(w, u, mode, at = null) {
   if (!u || !ARM_BY_ID[w.S.arm[u.members[0]]]?.missile) return false;
-  if (mode !== "hold") clearStance(u);
+  if (w.fieldcraft && mode !== "hold") clearStance(u);
   u.fireMode = mode; u.holdFire = mode === "hold";
   u.volleyAt = mode === "volley" ? at : null;
   if (u.c) u.c.nextVolley = 0;

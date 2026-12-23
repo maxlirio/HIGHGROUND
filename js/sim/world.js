@@ -119,7 +119,7 @@ export function issueOrder(w, unitIds, order) {
 
 // Put an order into effect for one unit (called directly, or by the command system on delivery).
 export function applyOrder(w, u, o) {
-  clearStance(u);
+  if (w.fieldcraft) clearStance(u);
   if (w.townOrder && (u.tw || o.kind === "man_wall" || o.kind === "come_down") && w.townOrder(w, u, o)) return; // town walls: up onto the walk, down again (townwall.js)
   if (w.castleOrder && (o.kind === "keep" || Number.isFinite(o.x)) && u.engine === undefined && w.castleOrder(w, u, o)) return; // castles: walls, stairs, the keep (castle.js; "keep" needs no point)
   if (!Number.isFinite(o.x) || !Number.isFinite(o.y)) return; // a garbled or ill-formed order is no order

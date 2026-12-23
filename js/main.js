@@ -1040,6 +1040,8 @@ async function boot() {
     const waiting = us.some(u=>["prone","ambush","hold"].includes(u.pendingOrder?.kind));
     const tip = waiting ? "Order on the way" : low ? "Prone · holding fire" : hidden ?
       "Hidden · strike at " + [...new Set(us.map(u=>triggerRange(ARMS[u.arm].missile)))].join(" / ") + " m"
+      : us.some(u=>u.coverWait!=null) ? "Waiting for the rear ranks"
+      : us.some(u=>u.order?.kind==="ambush" || u.order?.kind==="prone") ? "Moving into position · holding fire"
       : grove ? "In cover · ready to hide" : "Ambush needs trees";
     const k = `${men}|${led?.id}|${standable}|${tactics}|${grove}|${tip}|${low}|${hidden}`;
     if (selbar._k !== k) {

@@ -133,6 +133,7 @@ test("Stane Ford, attacks, raids and defences deploy and reach a verdict through
     const cfg=kind==="ford"?fordConfig(places):missionConfig(orders(war).find(m=>m.kind===kind), places);
     prepareField(map,cfg);
     const w=createWorld({map,terrain:TERRAIN,seed:1}), V=makeVision(map);
+    w.fieldcraft=true;
     V.every=10;
     w.obstacles=makeObstacles(); loadVegetation(w.obstacles,map.vegetation);
     w.features=featuresFromMapData(objects,map.vegetation);
@@ -187,7 +188,7 @@ test("Ranked waits for confirmation and retries the same result only once per cl
   assert.equal(calls.length,2);
 });
 
-import { trials, inspect, resolveTrial } from "../js/sim/trials.js";
+import { trials, inspect, intercept, resolveTrial } from "../js/sim/trials.js";
 import { makeMap } from "../js/sim/map.js";
 import { addUnit, issueOrder } from "../js/sim/world.js";
 import { eligible, settle, inCover } from "../js/sim/fieldcraft.js";
@@ -204,6 +205,10 @@ test("six fieldcraft puzzles have eight unambiguous orders, including a skyline 
   assert.deepEqual(answers,["Bfire","Cambush","Aprone","Bambush","Cprone","Bfire","Bambush","Cfire"]);
   const view=inspect(trials[2],trials[2].posts[0]);
   assert.ok(view.seen && !view.low);
+  const [,y]=intercept(trials[2],trials[2].posts[0],"prone");
+  assert.ok(y>150 && y<200);
+  assert.equal(intercept(trials[0],trials[0].posts[1],"fire"),null);
+  assert.ok(intercept(trials[0],trials[0].posts[0],"fire"));
 });
 
 function exercise() {
@@ -268,4 +273,29 @@ test("the first body on a shot's path intercepts it, unless the round clears pro
     flightTick(w,w.cs);
     assert.equal(w.events.find(e=>e.kind==="arrow").hit,(low?back:front).members[0]);
   }
+});
+test("archers hold fire on the march, wait for the rear files, and spring a ranged ambush at 55 m",()=>{
+  const w=exercise(), u=company(w,0,"archers",89,12);
+  company(w,1,"spearmen",180,5);
+  issueOrder(w,[u.id],{kind:"ambush",x:120,y:128,player:true});
+  step(w);
+  assert.ok(u.moving && !u.stance);
+  for (let t=0;t<600 && !u.stance;t++) step(w);
+  assert.equal(u.stance,"ambush");
+  assert.equal(w.cs.stats.arrows,0);
+  company(w,1,"spearmen",174,4);
+  for (let t=0;t<10;t++) step(w);
+  assert.ok(u.sprung && !u.stance);
+  assert.ok(w.cs.stats.arrows>0);
+
+  const v=company(w,0,"spearmen",120,8);
+  for(const id of v.members) w.S.x[id]=109;
+  issueOrder(w,[v.id],{immediate:true,kind:"ambush",x:120,y:128});
+  step(w);
+  assert.ok(!v.stance && v.coverWait>0);
+  for (let i=0;i<40 && !v.stance;i++) step(w);
+  assert.equal(v.stance,"ambush");
+  issueOrder(w,[v.id],{immediate:true,kind:"move",x:97,y:128});
+  step(w);
+  assert.ok(!v.stance && v.moving);
 });

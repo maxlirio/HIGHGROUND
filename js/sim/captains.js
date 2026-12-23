@@ -61,7 +61,7 @@ export const TEMPERS = {
   cautious: { name: "cautious", word: "a cautious captain", cd: 1.4, reach: 0.8, attack: 0.55, withdraw: 1.25, flank: 0.9, cover: 1.2, help: 0.9, legend: "defensive" },
 };
 const FROM_LEGEND = { aggressive: "bold", shock: "bold", defensive: "cautious", flanker: "cunning", ambusher: "cunning", skirmish: "cunning", inspiring: "steady" };
-const HOLDS = new Set(["hold", "fortify", "ambush"]);
+const HOLDS = new Set(["hold", "fortify", "ambush", "prone"]);
 export const MODES = ["on", "ask", "off"];
 const hooks = new WeakMap(); // w → { V, placeAt(x, y) → {name, phrase}, delegated(unitId) → bool }  (not saved: set again after a restore)
 

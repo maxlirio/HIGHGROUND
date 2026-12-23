@@ -410,7 +410,7 @@ export function makeCommands(w, team) {
       for (const u of us) {
         const tgt = tg.reduce((b, v) => (!b || Math.hypot(v.ax - u.ax, v.ay - u.ay) < Math.hypot(b.ax - u.ax, b.ay - u.ay) ? v : b), null);
         u.helping = null; u.burning = null;
-        if (ARMS[u.arm].missile) { clearStance(u); if (u.fireMode === "hold") setFireMode(w, u, "will"); u.fireAt = tgt.id; u.fireStand = 0; u.atkForm = how?.formation || null; if (!u.tw && Math.hypot(tgt.ax - u.ax, tgt.ay - u.ay) > shotReach(w, u, tgt)) closing = Math.max(closing, Math.round(shotReach(w, u, tgt) * 0.95 / 5) * 5); }
+        if (ARMS[u.arm].missile) { if (w.fieldcraft) clearStance(u); if (u.fireMode === "hold") setFireMode(w, u, "will"); u.fireAt = tgt.id; u.fireStand = 0; u.atkForm = how?.formation || null; if (!u.tw && Math.hypot(tgt.ax - u.ax, tgt.ay - u.ay) > shotReach(w, u, tgt)) closing = Math.max(closing, Math.round(shotReach(w, u, tgt) * 0.95 / 5) * 5); }
         else { u.fireAt = null; issueOrder(w, [u.id], { kind: "assault", player: true, x: tgt.ax, y: tgt.ay, target: tgt.id, pace: how?.pace || (ARMS[u.arm].mounted ? "charge" : "quick"), ...(how?.formation ? { formation: how.formation } : {}) }); }
       }
       followShooters(w, PLAYER);
