@@ -181,3 +181,9 @@ body.battle-mode #selinfo { max-height:calc(100% - 64px); overflow:auto; }
   body.battle-mode:has(#selbar:not([hidden])) #overlays { top:130px; max-height:calc(50vh - 80px); }
   body.battle-mode:has(#deploybar) #wmapbtn { display:grid; left:auto; right:12px; }
 }
+
+.stance-row { display:flex; gap:5px; flex-wrap:wrap; width:100%; padding-top:4px; }
+.stance-row small { flex:1 0 100%; font:12px/1.4 var(--ui); color:var(--dim); }
+#hud [aria-pressed="true"]:is([data-stance],[data-deploy-stance]) { color:#fff0bb; background:#594426; border-color:#d3ad6a; }
+#hud :is([data-stance],[data-deploy-stance]):disabled { opacity:.5; cursor:default; }
+#selbar .orders-tip { color:#f4d59c; }

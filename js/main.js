@@ -1,3 +1,4 @@
+import { eligible, inCover, triggerRange } from "./sim/fieldcraft.js";
 import * as THREE from "three";
 import { loadMap } from "./sim/map.js";
 import { streamMap } from "./sim/tilemap.js"; // the Realm's big world, streamed round the camera (docs/big-world.md)
@@ -215,6 +216,7 @@ async function boot() {
   const surfTexNames = RM.surface && RM.surfaceKeys.length ? [ROCK_TEX, "grazed_pasture", "heath", "tall_grass", "forest_floor", "sand", ...new Set(RM.surfaceKeys.map((k) => SURFACE_TEX[k] || "short_meadow"))].filter((v, i, a) => a.indexOf(v) === i) : null;
   const surfArraysP = surfTexNames ? loadSurfaceArrays(surfTexNames, terrain) : null;
   const w = createWorld({ map, terrain, seed: 1234, nav: !map.streamed, era: bcfg?.era || scfg?.era || ERA }); // (the realm's browser runs no sim: a streamed world has no nav grid)
+  w.fieldcraft = !REALM && !RANKED;
   w.humanTeam = PLAYER; // (your companies scattered by a charge stay scattered until you order them; the AI's captains re-form theirs)
   const V = makeVision(map);
   // the campaign lives under the calendar's sky (js/sim/weather.js); a battle or siege keeps its setup-screen weather
@@ -591,8 +593,8 @@ async function boot() {
     if (lesson) document.body.classList.add("ford");
     if (mission || lesson) {
       const link = document.createElement("a");
-      link.href = mission ? "./play.html?kingdom" : "./play.html";
-      link.textContent = mission ? "War council" : "Main menu";
+      link.href = mission ? "./play.html?kingdom" : "./play.html?path";
+      link.textContent = mission ? "War council" : "Quest path";
       link.className = "field-home";
       $("#topbar .brand").replaceChildren(link);
     }
@@ -911,6 +913,15 @@ async function boot() {
   function placeAt(pt) { markers.ping(pt.x, pt.y); siteUI.place(pt.x, pt.y); } // (refused: the reason is toasted and placing goes on — js/ui/siting-ui.js)
   function deselect() { fieldDraw.cancel(); settling?.cancel(); bridgeUI.cancel(); siteUI.cancel(); spellAim = null; spellfx.aim(null); placing = null; markers.setPlan(null); markers.setGhost(null); hint.hidden = true; selected.clear(); refreshSel(); if (closePop) { closePop(); closePop = null; } markers.clearPending(); }
   $("#selbar").addEventListener("click", (e) => {
+    const stance = e.target.closest("[data-stance]")?.dataset.stance;
+    if (stance && w.fieldcraft) {
+      const troops = [...selected].map(id=>w.units.get(id));
+      if (!troops.length || !troops.every(eligible)) return;
+      if (stance==="ambush" && !troops.every(u=>inCover(w,u))) return toast("Move the formation into trees first.");
+      for (const u of troops) cmds.run("order",{ids:[u.id],order:{kind:stance,x:u.ax,y:u.ay,facing:u.finalFacing ?? u.facing+Math.PI/2}});
+      toast(stance==="prone" ? "Lie low and hold fire" : stance==="ambush" ? "Hide and wait for the enemy" : "Rise and hold position");
+      refreshSel(); return;
+    }
     if (e.target.closest("[data-desel]")) deselect();
     if (e.target.closest("[data-take]")) { cmd.takeCommand([...selected]); refreshSel(); }
     if (e.target.closest("[data-standdown]")) {
@@ -1022,11 +1033,22 @@ async function boot() {
       + capUI.selHTML(us);
     selinfo.hidden = false;
     const led = us.map((u) => cmd.delegatedBattle(u.id)).find(Boolean), sg = led && w.sagas.get(led.cmd.leader);
-    const standable = !led && us.some((u) => EC.canDisband(u));
-    const k = `${men}|${led?.id}|${standable}`;
+    const standable = !BATTLE && !led && us.some((u) => EC.canDisband(u));
+    const tactics = w.fieldcraft && !led && us.every(eligible);
+    const grove = tactics && us.every(u=>inCover(w,u));
+    const low = us.every(u=>u.stance==="prone"), hidden = us.every(u=>u.stance==="ambush");
+    const waiting = us.some(u=>["prone","ambush","hold"].includes(u.pendingOrder?.kind));
+    const tip = waiting ? "Order on the way" : low ? "Prone · holding fire" : hidden ?
+      "Hidden · strike at " + [...new Set(us.map(u=>triggerRange(ARMS[u.arm].missile)))].join(" / ") + " m"
+      : grove ? "In cover · ready to hide" : "Ambush needs trees";
+    const k = `${men}|${led?.id}|${standable}|${tactics}|${grove}|${tip}|${low}|${hidden}`;
     if (selbar._k !== k) {
       selbar._k = k;
-      selbar.innerHTML = led ? `<span class="led"><b>${men}</b> men — ${cmd.nm(led.cmd.leader)} commands them ${led.phrase} <i>(${sg ? cmd.dispName(sg) : ""})</i></span><button data-take>Take command</button><button data-desel>Deselect <kbd>X</kbd></button>`
+      selbar.innerHTML = tactics && BATTLE ? `<span class="orders-tip">${tip}</span>
+        <button data-stance="${low?"hold":"prone"}" aria-pressed="${low}" title="Lie flat to reduce exposure. No shooting until you rise.">${low?"Rise":"Lie low"}</button>
+        <button data-stance="${hidden?"hold":"ambush"}" aria-pressed="${hidden}" ${grove||hidden?"":"disabled"} title="Hide most of the company in woods or thick scrub. They strike when the enemy is close.">${hidden?"Reveal":"Ambush"}</button>
+        <button data-desel aria-label="Deselect" title="Deselect (X)">×</button>`
+        : led ? `<span class="led"><b>${men}</b> men — ${cmd.nm(led.cmd.leader)} commands them ${led.phrase} <i>(${sg ? cmd.dispName(sg) : ""})</i></span><button data-take>Take command</button><button data-desel>Deselect <kbd>X</kbd></button>`
         : `<span><b>${men}</b> men selected — click the ground to give an order · right-click them for tasks <kbd>J</kbd></span>${standable ? `<button data-standdown title="Send them home: they become villagers again (a levy as able men, spearmen as trained spearmen…), their kit back in the store">Stand down</button>` : ""}<button data-desel>Deselect <kbd>X</kbd></button>`;
     }
     selbar.hidden = false;
@@ -1043,6 +1065,8 @@ async function boot() {
     for (const e of w.log.splice(0)) {
       const mine = e.team === PLAYER, b = e.building !== undefined ? w.buildings.find((x) => x.id === e.building) : null;
       const pos = b ? { x: b.x, y: b.y } : {};
+      if (mine && e.kind==="exposed") toast("Too exposed to hide. Hold position.");
+      if (mine && e.kind==="rise") toast(e.ambush ? "Ambush sprung!" : "Enemy close. Back on your feet!");
       if (e.kind === "legend") {
         legendsSeen.set(e.who, { team: e.team, rank: Math.max(e.rank - 1, legendsSeen.get(e.who)?.rank || 0) });
         const who = nameOf(w.S.name[e.who]), p = { x: w.S.x[e.who], y: w.S.y[e.who] };
@@ -1828,7 +1852,7 @@ async function boot() {
     coordinates: "metres east and north of the southwest corner",
     companies: battle.units[battle.sideOf(PLAYER)].map(u => ({
       id:u.id, arm:u.arm, x:Math.round(u.ax), y:Math.round(u.ay), strength:u.members.length,
-      selected:selected.has(u.id), order:u.order?.kind
+      selected:selected.has(u.id), order:u.order?.kind, stance:u.stance || "standing", inCover:eligible(u) && inCover(w,u)
     }))
   });
   window.HG = { w, V, camera, worldStream, selected, clickUI, groups: () => groupsCache, openOrdersAt, lordUI, cmdKeys, setOverlay, figures, laborR, bench, benchView, props, flora, renderer, battle, castles, siege, realm, mirror, cmds, toScreen, groundAt, handbook, worldMap, fieldDraw, settling, siteUI, townsUI, curTown: () => curTown, townGround, townsOnGround, surfPaint: () => surfPaint }; document.title = "HIGHGROUND · " + (map.meta?.name || "map"); // debug handle for headless checks

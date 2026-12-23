@@ -124,7 +124,7 @@ export function setupBattle(w, cfg, deps) {
     // for seven minutes while the English bows shot them to pieces)
     for (const g of battle.generals) {
       if (g.team < 0) continue; g.seen ||= new Map();
-      for (const u of w.units.values()) if (u.battleHost && u.team !== g.team && u.members.length && !u.lurking) g.seen.set(u.id, { id: u.id, team: u.team, arm: u.arm, ax: u.ax, ay: u.ay, fx: u.fx, fy: u.fy, members: u.members, state: u.state, c: u.c, hold: u.hold, moving: false, retired: u.retired, live: null });
+      for (const u of w.units.values()) if (u.battleHost && u.team !== g.team && u.members.length && !u.lurking && u.stance !== "ambush") g.seen.set(u.id, { id: u.id, team: u.team, arm: u.arm, ax: u.ax, ay: u.ay, fx: u.fx, fy: u.fy, members: u.members, state: u.state, c: u.c, hold: u.hold, moving: false, retired: u.retired, live: null });
     }
     for (const u of units[ps]) u.lurking = u.role === "hidden" ? true : false; // the player's own hidden men still count as unseen until they close
     battle.rec.moment({ kind: "advance", kicker: "The trumpets sound", text: `${cap(names.side(PLAYER))} advance their banners${cfg.name ? " — " + cfg.name + " begins" : ""}`, team: PLAYER, good: -1, sal: 0.3 });
@@ -165,7 +165,7 @@ function chivalry(w, B) {
     const c = B.rec.centreOf(cmd.team, (u) => riders.has(u.id)) || {};
     B.rec.moment({ kind: "chivalry", kicker: "The knights will not wait", text: `${cap(B.names.arm(cmd.team, "knights"))} spur forward without waiting for orders`, team: cmd.team, good: -1, ...c, sal: 0.6 });
   }
-  const foes = [...w.units.values()].filter((v) => v.team !== cmd.team && v.battleHost && v.members.length && v.state !== "routing");
+  const foes = [...w.units.values()].filter((v) => v.team !== cmd.team && v.stance !== "ambush" && v.battleHost && v.members.length && v.state !== "routing");
   for (const id of riders) { const u = w.units.get(id); if (!u || !u.members.length) riders.delete(id); }
   // each conroi at the enemy body facing it, left to right (all at the nearest one, they jam each other solid)
   const F = B.field, lat = (u) => (u.ax - F.x) * F.lx + (u.ay - F.y) * F.ly;

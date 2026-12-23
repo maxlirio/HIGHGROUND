@@ -22,7 +22,7 @@ const FIELDS_F32 = ["x", "y", "vx", "vy", "facing", "skill", "courage", "strengt
   // horse
   "hwp", "hwbal", "hmass",
   // state / timers (game seconds)
-  "slipT", "upT", "stunT", "nextAtk", "nextShot", "fleeDist", "rallyT", "downT", "busyT", "power", "pursueT",
+  "slipT", "upT", "stunT", "nextAtk", "nextShot", "lastRelease", "fleeDist", "rallyT", "downT", "busyT", "power", "pursueT",
   // legend stats
   "longShot", "atkTime", "fdx", "fdy", "crushT", "nerve0", "gMul", "gGrade", "gEta", "fleeV", "rideT", "hfright", "loX", "loY",
   // momentum (world.steer, combat.moveToward): the man's own velocity, carried from tick to tick (accelerations limited)
@@ -93,7 +93,7 @@ export function spawnSoldier(S, rng, { x, y, team, unit, arm, training, armour, 
   // --- state
   S.fatigue[id] = 0; S.wounds[id] = 0; S.stress[id] = 0.1; S.xp[id] = 0; S.kills[id] = 0; S.rkills[id] = 0; S.mkills[id] = 0; S.heat[id] = 0;
   S.status[id] = ST_FORMED; S.posture[id] = 0; S.sev[id] = 0; S.disabled[id] = 0; S.role[id] = 0;
-  S.slipT[id] = 0; S.upT[id] = 0; S.stunT[id] = 0; S.nextAtk[id] = 0; S.nextShot[id] = 0; S.fleeDist[id] = 0; S.rallyT[id] = 0; S.downT[id] = 0; S.busyT[id] = 0; S.power[id] = 100; S.pursueT[id] = 0;
+  S.slipT[id] = 0; S.upT[id] = 0; S.stunT[id] = 0; S.nextAtk[id] = 0; S.nextShot[id] = 0; S.lastRelease[id] = -100; S.fleeDist[id] = 0; S.rallyT[id] = 0; S.downT[id] = 0; S.busyT[id] = 0; S.power[id] = 100; S.pursueT[id] = 0;
   S.foe[id] = -1; S.nAtk[id] = 0; S.maxAtk[id] = 0; S.woundsSurv[id] = 0; S.rallies[id] = 0; S.stoodBroken[id] = 0; S.rallied[id] = 0; S.longShot[id] = 0; S.atkTime[id] = 0; S.lastPass[id] = -1; S.sawBreak[id] = 0;
   S.bucket[id] = id % PERC; S.sec[id] = -1; S.fdx[id] = 0; S.fdy[id] = 0; S.crushT[id] = 0; S.nerve0[id] = S.courage[id]; S.gMul[id] = 0; S.gGrade[id] = 0; S.gEta[id] = 1.1; S.fleeV[id] = 0;
   S.name[id] = rng.int(1 << 30); S.born[id] = tick;

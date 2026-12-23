@@ -1021,8 +1021,7 @@ function unitUpdate(w, cs, u) {
   }
   unitMorale(w, cs, u, dtP);
   approachShock(w, cs, u, dtP);
-  standingOrders(w, cs, u);
-  knifemen(w, cs, u);
+  if (!u.stance) { standingOrders(w, cs, u); knifemen(w, cs, u); }
   if ((w.tick / PERC | 0) % 5 === u.id % 5) plunder(w, cs, u);
   c.tgtRouting = false;
   if (u.order.kind === "assault") {

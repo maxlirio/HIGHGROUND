@@ -1,3 +1,4 @@
+import { LOW } from "../sim/fieldcraft.js";
 // Figures: the men themselves, drawn over the sim's dots when the camera is close.
 //
 // Purely a render layer. Each soldier the sim already has (S.x/S.y/S.facing/S.state/S.arm/S.team) becomes
@@ -814,13 +815,14 @@ export function makeFigures(scene, map, { cap = 4096, base = "", lod1At = LOD1_A
     // the sim's strip test (ballistics.js land), repeated to find who stood under the falling shaft
     const S = w.S, tanA = Math.max(0.03, Math.tan(f.ang)), L = Math.min(30, 1.7 / tanA);
     neighbours(w, f.x - f.ux * L / 2, f.y - f.uy * L / 2, L / 2 + 1, nb);
-    let hit = -1, best = 1e9;
+    let hit = -1, best = -Infinity;
     for (const o of nb) {
+      if (o === f.by || (f.x0 != null && (S.x[o]-f.x0)*f.ux+(S.y[o]-f.y0)*f.uy <= 0)) continue;
       if (!S.alive[o] && S.state[o] !== S_DEAD && S.state[o] !== S_DOWN) continue;
       const mounted = S.horseOK[o] === 1, dx = S.x[o] - f.x, dy = S.y[o] - f.y;
       const along = -(dx * f.ux + dy * f.uy), lat = Math.abs(-dx * f.uy + dy * f.ux), rr = mounted ? 0.62 : 0.26;
-      const len = S.alive[o] && !S.posture[o] ? (mounted ? 2.6 : 1.7) / tanA : 0.3 / tanA;
-      if (lat > rr || along < -rr || along > len + rr || along > best) continue;
+      const len = S.alive[o] && !S.posture[o] ? Math.min(mounted ? 40 : 30, (mounted ? 2.6 : w.units.get(S.unit[o])?.stance === "prone" ? LOW : 1.7) / tanA) : 0.3 / tanA;
+      if (lat > rr || along < -rr || along > len + rr || along <= best) continue;
       best = along; hit = o;
     }
     const hh = map.h(f.x, f.y), cA = Math.cos(f.ang), sA = Math.sin(f.ang);
@@ -1119,7 +1121,7 @@ export function makeFigures(scene, map, { cap = 4096, base = "", lod1At = LOD1_A
           clip = wallWalk && lo ? (F.idx[lo.walk] !== undefined ? lo.walk : "walk") : pickClip(F, w, i, spd, lo);
           if (m.back && clip === "run") clip = "walk";   // (stepping back: never at a run)
           // under arrows: heads down, shields up (docs/battle-feel-research.md §4.2)
-          if (recentShot && recentShot[i] > w.time - 3 && !lo && (clip === "idle" || clip === "walk") && F.idx[clip + "_cover"] !== undefined && !(F.missile && still)) clip += "_cover";
+          if (recentShot?.[i] > 0 && recentShot[i] > w.time - 3 && !lo && (clip === "idle" || clip === "walk") && F.idx[clip + "_cover"] !== undefined && !(F.missile && still)) clip += "_cover";
           // READY (the owner, 2026-10-06: idle and grazing mid-battle "portray something that isn't what would happen"):
           // a man standing in a body with the enemy close is on guard, weapon up — a horse coming at it most of all; the
           // ranks behind a fight press up behind their file. Bowmen at their marks keep their own cycle (below).
@@ -1139,11 +1141,27 @@ export function makeFigures(scene, map, { cap = 4096, base = "", lod1At = LOD1_A
         // choosing it means keeping the horse's yaw on its line of travel while the rider twists away, and that is
         // a change to the mounted facing rule which cannot be judged without watching it move. It is baked and
         // waiting.)
+        const company = w.units.get(S.unit[i]);
+        const takingCover = company?.stance && !mounted && !fighting && !S.posture[i];
+        if (takingCover && F.idx.idle_cover !== undefined) clip = "idle_cover";
+        if (takingCover && company.stance === "prone" && F.idx.fall_fwd !== undefined) {
+          // Reuse the braced, face-down part of the baked motion, without a death or injury state.
+          // Lower over the elbows in file order, then hold with a small breathing cycle.
+          const C = F.clip.fall_fwd;
+          ci = F.idx.fall_fwd;
+          const elapsed = now - (m.clip[i] === ci ? m.t0[i] : (m.t0[i] = now)) - hash(nm*7)*0.18;
+          phase = Math.min(1-1/C.frames, 0.85 + 0.012*Math.sin(now*2+nm), Math.max(0,elapsed)*1.28);
+        }
         const shootClip = mounted ? (F.idx.ride_shoot !== undefined ? "ride_shoot" : null) : (F.idx.shoot !== undefined ? "shoot" : null);
-        if (shootClip && (still || mounted)) {
+        if (shootClip && !takingCover && (still || mounted)) {
           if (S.nextShot[i] !== m.nsPrev[i]) { if (m.nsPrev[i] > 0 && S.nextShot[i] > m.nsPrev[i]) m.loose[i] = m.nsPrev[i]; m.nsPrev[i] = S.nextShot[i]; }
           const C = F.clip[shootClip], dd = C.frames / C.fps, L = (C.loose ?? 0.5) * dd, R = mounted ? null : F.clip.reload;
-          const toNext = S.nextShot[i] - w.time, since = w.time - m.loose[i];
+          // A reload deadline is not a release. Use the shot the simulation actually fired,
+          // including the opening volley, and don't draw at a lost target or while holding fire.
+          const ready = !company?.holdFire && company?.fireMode !== "hold" &&
+            (company?.fireMode === "volley" ? company.c?.nextVolley : company?.c?.mtgt && S.nextShot[i]);
+          const toNext = w.fieldcraft ? (ready ? ready - w.time : Infinity) : S.nextShot[i] - w.time;
+          const since = w.fieldcraft ? w.time - S.lastRelease[i] : w.time - m.loose[i];
           if (toNext >= 0 && toNext < L) { clip = shootClip; ci = F.idx[shootClip]; phase = Math.min(C.frames - 1, (L - toNext) * C.fps) / C.frames; }
           else if (since >= 0 && since < dd - L) { clip = shootClip; ci = F.idx[shootClip]; phase = Math.min(C.frames - 1, (L + since) * C.fps) / C.frames; }
           else if (R && since >= dd - L && since < dd - L + R.frames / R.fps) { clip = "reload"; ci = F.idx.reload; phase = Math.min(R.frames - 1, (since - (dd - L)) * R.fps) / R.frames; }

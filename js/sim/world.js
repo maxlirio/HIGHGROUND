@@ -1,3 +1,4 @@
+import { clearStance, fieldTick, screenedFrom } from "./fieldcraft.js";
 import { terrainAt, cavGoing } from "./landread.js";
 // World: deterministic fixed-tick simulation container. No DOM, no Math.random, no Date.
 import { makeRng } from "./rng.js";
@@ -118,6 +119,7 @@ export function issueOrder(w, unitIds, order) {
 
 // Put an order into effect for one unit (called directly, or by the command system on delivery).
 export function applyOrder(w, u, o) {
+  clearStance(u);
   if (w.townOrder && (u.tw || o.kind === "man_wall" || o.kind === "come_down") && w.townOrder(w, u, o)) return; // town walls: up onto the walk, down again (townwall.js)
   if (w.castleOrder && (o.kind === "keep" || Number.isFinite(o.x)) && u.engine === undefined && w.castleOrder(w, u, o)) return; // castles: walls, stairs, the keep (castle.js; "keep" needs no point)
   if (!Number.isFinite(o.x) || !Number.isFinite(o.y)) return; // a garbled or ill-formed order is no order
@@ -162,6 +164,7 @@ export function step(w) {
   w.events.length = 0; // per-tick events; the UI reads w.log (drains it itself)
   rebuildHash(w);
   for (const u of w.units.values()) moveUnit(w, u);
+  if (w.fieldcraft) for (const u of w.units.values()) fieldTick(w,u,applyOrder);
   crossingTick(w); // crossings being made, bridges burnt, routes looked at again (crossings.js)
   for (const sys of w.systems) sys(w);
   for (const e of w.events) if (!QUIET.has(e.kind)) w.log.push(e);
@@ -259,13 +262,13 @@ function moveUnit(w, u) {
     // close with the nearest enemy body near the ordered point (a routing body is chased where its men are)
     let best = null, bd = 400;
     const named = u.order.target !== undefined ? w.units.get(u.order.target) : null; // a named target is chased to the end
-    if (named && named.members.length && isFoe(w, u.team, named.team)) best = named;
+    if (named && named.members.length && !screenedFrom(w,u,named) && isFoe(w, u.team, named.team)) best = named;
     else {
       // (foot sent against a place passes over horse that has drawn off out of its reach to the foot there: it does not
       // make the horse its quarry — and then stand down, as below — while the enemy's foot stands where it was sent)
       const farHorse = (v) => !ARMS[u.arm].mounted && ARMS[v.arm]?.mounted && !v.c?.broken && Math.hypot((v.fx ?? v.ax) - u.ax, (v.fy ?? v.ay) - u.ay) > FOOT_CHASE_HORSE;
       for (const pass of [0, 1]) {
-        for (const v of w.units.values()) { if (!isFoe(w, u.team, v.team) || !v.members.length || (!pass && farHorse(v))) continue; const d = Math.hypot((v.fx ?? v.ax) - u.order.x, (v.fy ?? v.ay) - u.order.y); if (d < bd) { bd = d; best = v; } }
+        for (const v of w.units.values()) { if (!isFoe(w, u.team, v.team) || !v.members.length || screenedFrom(w,u,v) || (!pass && farHorse(v))) continue; const d = Math.hypot((v.fx ?? v.ax) - u.order.x, (v.fy ?? v.ay) - u.order.y); if (d < bd) { bd = d; best = v; } }
         if (best) break;
       }
       // foot sent against a place, whose quarry has broken, turns on the enemy still standing near it before it goes after
@@ -274,7 +277,7 @@ function moveUnit(w, u) {
       // English spearmen left untouched)
       if (best?.c?.broken && !ARMS[u.arm].mounted) { // (foot standing: foot does not go after horse)
         let alt = null, ad = 300;
-        for (const v of w.units.values()) { if (!isFoe(w, u.team, v.team) || !v.members.length || v.c?.broken || v.isWorkers || ARMS[v.arm]?.engine || ARMS[v.arm]?.mounted) continue; const d = Math.min(Math.hypot((v.fx ?? v.ax) - u.order.x, (v.fy ?? v.ay) - u.order.y), Math.hypot((v.fx ?? v.ax) - u.ax, (v.fy ?? v.ay) - u.ay)); if (d < ad) { ad = d; alt = v; } }
+        for (const v of w.units.values()) { if (!isFoe(w, u.team, v.team) || !v.members.length || screenedFrom(w,u,v) || v.c?.broken || v.isWorkers || ARMS[v.arm]?.engine || ARMS[v.arm]?.mounted) continue; const d = Math.min(Math.hypot((v.fx ?? v.ax) - u.order.x, (v.fy ?? v.ay) - u.order.y), Math.hypot((v.fx ?? v.ax) - u.ax, (v.fy ?? v.ay) - u.ay)); if (d < ad) { ad = d; alt = v; } }
         if (alt) best = alt;
       }
     }
@@ -483,7 +486,7 @@ function moveUnit(w, u) {
     if (st === S_FLEE || st === S_FIGHT || st === S_RALLY || S.posture[id] || S.busyT[id] > t) continue; // combat moves these
     if (twOn && twOn[id] && !u.tw) continue; // (a stormer up on a town's wall-walk: townwall.js walks him)
     if (nearWall && (tx - S.x[id]) ** 2 + (ty - S.y[id]) ** 2 > 6) { const m = WN.manTarget(w, u.team, S.x[id], S.y[id], tx, ty); if (m) { steer(w, id, A, m[0], m[1], true, u); continue; } }
-    if (!moving && !u.hold && !(u.c?.mtgt && !u.holdFire && S.ammo[id] > 0)) { // standing easy: men shift their feet, step out, lean on a spear, turn to talk (not bowmen at their marks: ballistics.faceMark)
+    if (!moving && !u.stance && !u.hold && !(u.c?.mtgt && !u.holdFire && S.ammo[id] > 0)) { // standing easy: men shift their feet, step out, lean on a spear, turn to talk (not bowmen at their marks: ballistics.faceMark)
       const dur = (50 + ((id * 2654435761) >>> 0) % 110) * 0.4, e = Math.floor((w.time + id * 5.2) / dur); // (20–64 battle-s between shifts of his feet)
       const h1 = (((id + 1) * 73856093 ^ e * 19349663) >>> 0) / 4294967296, h2 = (((id + 7) * 83492791 ^ e * 2654435761) >>> 0) / 4294967296;
       const amp = u.arm === "ram" ? 0 : u.formation === "loose" ? 1.4 : 0.45; // (an engine's crew stand at their places on it: no wandering off through its roof)

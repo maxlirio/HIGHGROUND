@@ -6,7 +6,11 @@ Command an army from above, then press **Tab** to join the fight on the ground. 
 
 ## Start here
 
-In **Hold the Ford**, select the longbows. Drag them to a spot where they can see the crossing or use **Move to the rise**. Keep the spears in front and sound the advance. Relief arrives in three minutes. You lose the crossing if twelve enemy soldiers hold your bank for fifteen seconds.
+**Quest Path** starts with six short map puzzles across the three wars. Choose a position and an order, then watch the result. Earn one star for solving, one for avoiding mistakes and one for playing without hints. Replaying can improve your best score. Progress is saved in this browser and is separate from Kingdoms.
+
+In a solo battle, select infantry and choose **Lie low** to reduce their profile and hold fire. A nearby enemy makes them rise. Choose **Rise** or issue a new movement order to move again. **Ambush** requires the banner and at least 60% of the company in thick vegetation. Hidden companies wait until an enemy comes within 24 metres for melee troops or 55 metres for shooters. Use the Cover overlay to find promising ground. You can also select either order at a destination.
+
+Choose **Practise in 3D** on the path to play the full ford battle. In **Hold the Ford**, select the longbows. Drag them to a spot where they can see the crossing or use **Move to the rise**. Keep the spears in front and sound the advance. Relief arrives in three minutes. You lose the crossing if twelve enemy soldiers hold your bank for fifteen seconds.
 
 In **Kingdoms**, choose Ashby, Rookham or Blackfell. You start with two cities. Capture all six to win.
 

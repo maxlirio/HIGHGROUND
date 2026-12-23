@@ -1,3 +1,4 @@
+import { screenedFrom } from "./fieldcraft.js";
 // Captains: every company has one (the owner: "each unit needs to start with one, and while they have one, the
 // commander can manage stuff like that, as well as order them on their own if they see an opportunity. Of course they
 // notify me first").
@@ -233,7 +234,7 @@ const recentShot = (cap, m) => cap.mc.length ? m - cap.mc[0][1] : 0;
 
 // may this company act on its own at all? (never against a clear order)
 function free(w, u) {
-  if (u.state === "routing" || u.c?.broken || u.hold || u.pendingOrder || u.capAct || u.cst || u.esc || u.crewFor !== undefined || u.lurking || u.retired) return false;
+  if (u.stance || u.state === "routing" || u.c?.broken || u.hold || u.pendingOrder || u.capAct || u.cst || u.esc || u.crewFor !== undefined || u.lurking || u.retired) return false;
   const o = u.order || {};
   if (HOLDS.has(o.kind) && o.player) return false;     // told to hold there: he holds
   if (o.kind === "assault" && !o.cap && o.player) return false; // told to go in: he goes in
@@ -261,7 +262,7 @@ function look(w, u, cap, { all }) {
   const o = u.order || {}, ordered = o.player && !o.cap; // (a player's march: he may still ask)
   const wavering = u.state === "wavering" || u.state === "shaken";
   const foes = [], friends = [];
-  for (const v of all) { if (v === u || v.cst || v.esc) continue; const d = Math.hypot(v.ax - u.ax, v.ay - u.ay); if (d > 600) continue; if (v.team === u.team) friends.push([v, d]); else if (isFoe(w, u.team, v.team) && sees(v)) foes.push([v, d]); }
+  for (const v of all) { if (v === u || v.cst || v.esc) continue; const d = Math.hypot(v.ax - u.ax, v.ay - u.ay); if (d > 600) continue; if (v.team === u.team) friends.push([v, d]); else if (isFoe(w, u.team, v.team) && !screenedFrom(w,u,v) && sees(v)) foes.push([v, d]); }
   if (!foes.length) return null;
   const opts = [];
   const add = (p) => { if (p.score >= 1 && !(cap.no[p.kind] > w.time)) opts.push(p); };

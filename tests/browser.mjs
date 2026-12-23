@@ -86,6 +86,42 @@ try {
     await visible("#warModes");
     await page.locator("#back").click();
     await visible("#menu");
+    await page.locator("#learn").click();
+    await visible("#path");
+    await capture("quest");
+    assert.equal(await page.locator("[data-trial]:disabled").count(),5);
+    assert.ok(await page.locator("[data-commit]").isDisabled());
+    const play = async (post,order) => {
+      await page.locator(`[data-post="${post}"]`).click();
+      await page.locator(`[data-tactic="${order}"]`).click();
+      await page.locator("[data-commit]").click();
+      return page.evaluate(()=>JSON.parse(window.render_game_to_text()).puzzle);
+    };
+    assert.equal((await play(0,"fire")).result.ok,false);
+    await page.locator("[data-hint]").click();
+    await visible(".clue");
+    await page.locator("[data-next]").click();
+    assert.equal((await play(1,"fire")).stars[0],1);
+    await page.reload();
+    await visible("[data-post]");
+    await capture("ash-road");
+    assert.equal(await page.locator("[data-trial]:disabled").count(),4);
+    await page.setViewportSize({width:360,height:740});
+    await fits();
+    await capture("quest-mobile");
+    for(const [p,m] of [[2,"ambush"],[0,"prone"],[1,"ambush"],[2,"prone"],[1,"fire"],[1,"ambush"],[2,"fire"]]) {
+      const snap=await play(p,m);
+      assert.equal(snap.result.ok,true,snap.field);
+      await fits();
+      if (snap.field==="Below the Skyline") await capture("skyline");
+      await page.locator("[data-next]").click();
+    }
+    await visible(".finish");
+    await page.locator(".finish button").click();
+    assert.deepEqual((await play(1,"fire")).stars,[3,3,3,3,3,3]);
+    await page.keyboard.press("Escape");
+    await visible("#menu");
+    await page.setViewportSize({width:1280,height:720});
     await page.locator("#kingdoms").click();
     await visible("[data-join]");
     await capture("kingdoms");
@@ -130,6 +166,7 @@ try {
     assert.match(await page.locator("[data-mission]").innerText(), /Resume/);
     await page.goto(root);
     await page.locator("#learn").click();
+    await page.locator(".trial-foot a").click();
     await loaded();
     await separate("#deploypanel","#deploybar");
     await separate("#deploypanel","#scoutpanel");
@@ -143,6 +180,23 @@ try {
     await page.locator("[data-lesson]").click();
     await visible("[data-advance]");
     await capture("ford");
+    const prone = page.locator('[data-deploy-stance="prone"]');
+    await prone.click();
+    const selected = () => page.evaluate(() => JSON.parse(window.render_game_to_text()).companies.find(c=>c.selected));
+    assert.equal((await selected()).stance,"prone");
+    await page.evaluate(() => {
+      const {camera}=window.HG;
+      camera.zoomTo(18);
+      camera.goal.pitch=camera.st.pitch=0.42;
+      const u=JSON.parse(window.render_game_to_text()).companies.find(c=>c.selected);
+      camera.focus(u.x,u.y);
+    });
+    await page.waitForFunction(()=>document.querySelector('[data-deploy-stance="prone"]')?.getAttribute("aria-pressed")==="true");
+    await page.evaluate(async()=>{for(let f=0;f<10;f++) await new Promise(requestAnimationFrame);});
+    await capture("cover-close");
+    await prone.click();
+    assert.equal((await selected()).stance,"standing");
+    await page.evaluate(()=>{window.HG.camera.setView(1);window.HG.camera.zoomTo(405);});
     await page.locator("[data-advance]").click();
     await page.locator("#deploybar").waitFor({state:"detached"});
     await page.locator("[data-ov=defensible]").click();
@@ -150,6 +204,11 @@ try {
     await separate("#selbar","#selinfo");
     await separate("#selbar","#chron");
     await capture("strong-ground");
+    await page.locator('[data-stance="prone"]').click();
+    await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).companies.some(c=>c.selected && c.stance==="prone"));
+    await capture("lie-low");
+    await page.locator('[data-stance="hold"]').click();
+    await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).companies.some(c=>c.selected && c.stance==="standing"));
     await page.keyboard.press("Tab");
     await visible("body.lordview");
     assert.equal(await page.locator("#cmdtip").isVisible(),false);

@@ -186,3 +186,86 @@ test("Ranked waits for confirmation and retries the same result only once per cl
   await reportResult(cfg,0,0,null);
   assert.equal(calls.length,2);
 });
+
+import { trials, inspect, resolveTrial } from "../js/sim/trials.js";
+import { makeMap } from "../js/sim/map.js";
+import { addUnit, issueOrder } from "../js/sim/world.js";
+import { eligible, settle, inCover } from "../js/sim/fieldcraft.js";
+import { flightTick, setFireMode } from "../js/sim/ballistics.js";
+import { commandBattle } from "../js/sim/commander-ai.js";
+
+test("six fieldcraft puzzles have eight unambiguous orders, including a skyline visible only when standing",()=>{
+  const answers = [];
+  for (const q of trials) for(const [i,s] of q.steps.entries()) {
+    const solutions=q.posts.flatMap((p,j)=>s.moves.filter(m=>resolveTrial(q,i,p,m).ok).map(m=>"ABC"[j]+m));
+    assert.equal(solutions.length,1,q.name);
+    answers.push(solutions[0]);
+  }
+  assert.deepEqual(answers,["Bfire","Cambush","Aprone","Bambush","Cprone","Bfire","Bambush","Cfire"]);
+  const view=inspect(trials[2],trials[2].posts[0]);
+  assert.ok(view.seen && !view.low);
+});
+
+function exercise() {
+  const res=257, map=makeMap({size:256,res,height:new Float32Array(res*res)});
+  map.surfaceAt=(x,y)=>Math.hypot(x-120,y-128)<10?"wood":"grass";
+  const w=createWorld({map,terrain:{wood:{concealment:{standing:0.72}},grass:{concealment:{standing:0}}},seed:1337,nav:true});
+  w.fieldcraft=true;
+  w.systems.push(combatSystem);
+  return w;
+}
+const company=(w,team,arm,x,count=1)=>addUnit(w,{team,arm,x,y:128,count,facing:team?Math.PI:0});
+test("a concealed company is lost to the general, automatic fire and aimed volleys until contact",()=>{
+  const w=exercise(), spear=company(w,0,"spearmen",120,9), bows=company(w,1,"archers",198,6);
+  assert.ok(inCover(w,spear)); assert.ok(settle(w,spear,"ambush"));
+  const cmd={team:1,units:new Set([bows.id]),seen:new Map([[spear.id,{id:spear.id,live:spear}]])};
+  commandBattle(w,cmd); assert.equal(cmd.seen.size,0);
+  for(let i=0;i<35;i++)step(w);
+  assert.equal(w.cs.stats.arrows,0);
+  setFireMode(w,bows,"volley",{unit:spear.id});
+  for(let i=0;i<40;i++)step(w);
+  assert.equal(w.cs.stats.arrows,0);
+  assert.equal(spear.stance,"ambush");
+  company(w,1,"spearmen",140);
+  step(w);
+  assert.equal(spear.stance,null);
+  assert.equal(spear.order.kind,"assault");
+  assert.ok(spear.sprung);
+});
+test("a grove must cover most soldiers and mobile or mounted troops cannot vanish",()=>{
+  const w=exercise(), spear=company(w,0,"spearmen",120,12);
+  for (const i of spear.members.slice(0,6)) w.S.x[i]=149;
+  assert.equal(settle(w,spear,"ambush"),false);
+  for(const arm of ["knights","tank","mortar","villager"]) assert.equal(eligible(company(w,0,arm,200)),false);
+  issueOrder(w,[spear.id],{kind:"ambush",x:146,y:128});
+  step(w); assert.ok(!spear.stance);
+  for(let i=0;i<300;i++)step(w);
+  assert.ok(!spear.stance); assert.equal(spear.order.kind,"hold");
+});
+test("prone riflemen break a cached sight line, hold fire, rise on a new order, and never count as wounded",()=>{
+  const w=exercise(), u=company(w,0,"riflemen",120,5), v=company(w,1,"riflemen",200,5);
+  for(let y=0;y<=256;y++)w.map.height[y*257+140]=1.3;
+  step(w); assert.equal(v.c.mtgt,u);
+  issueOrder(w,[u.id],{kind:"prone",x:120,y:128,immediate:true});
+  for(let i=0;i<4;i++)step(w);
+  assert.equal(u.stance,"prone"); assert.equal(v.c.mtgt,null);
+  const n=w.cs.stats.arrows;
+  for(let i=0;i<45;i++) step(w);
+  assert.equal(w.cs.stats.arrows,n);
+  assert.ok(u.members.every(i=>w.S.posture[i]===0));
+  issueOrder(w,[u.id],{kind:"hold",x:120,y:128,immediate:true}); step(w);
+  assert.ok(!u.stance);
+  for(let i=0;i<30;i++)step(w);
+  assert.ok(w.cs.stats.arrows>n);
+});
+test("the first body on a shot's path intercepts it, unless the round clears prone infantry",()=>{
+  for(const low of [false,true]){
+    const w=exercise(), front=company(w,1,"spearmen",117), back=company(w,1,"spearmen",119);
+    step(w);
+    if(low)assert.ok(settle(w,front,"prone"));
+    for(const u of [front,back]) { w.S.x[u.members[0]]=u.ax; w.S.y[u.members[0]]=128; }
+    w.cs.flights.push({x0:10,y0:128,x:120,y:128,ux:1,uy:0,tI:0,key:"longbow",ang:0.36,by:-1,team:0,E:0,R:110});
+    flightTick(w,w.cs);
+    assert.equal(w.events.find(e=>e.kind==="arrow").hit,(low?back:front).members[0]);
+  }
+});

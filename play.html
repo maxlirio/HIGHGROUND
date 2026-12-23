@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="css/vale.css">
 <link rel="stylesheet" href="css/menu.css">
 <link rel="stylesheet" href="css/kingdom.css">
+<link rel="stylesheet" href="css/trials.css">
 </head>
 <body>
 <div class="vista" aria-hidden="true"><div id="scenery"></div><div id="motes"></div></div>
@@ -24,12 +25,13 @@
       <span><b>Kingdoms</b><small id="resume">Lead your kingdom’s armies</small></span><i data-icon="next"></i>
     </button>
     <button class="mode" id="learn"><i data-icon="swords"></i>
-      <span><b>Hold the Ford</b><small>First battle &nbsp;·&nbsp; 3 min</small></span><i data-icon="next"></i>
+      <span><b>Quest Path</b><small id="pathLabel">6 battlefield puzzles</small></span><i data-icon="next"></i>
     </button>
     <h2 class="pick ornament">Choose your war</h2>
     <div class="wars" id="wars"></div>
   </nav>
 
+  <section id="path" hidden></section>
   <section id="kingdom" hidden></section>
   <nav id="war" hidden aria-labelledby="warName">
     <header class="warhead"><div id="eraSeal"></div><div><small id="warWhen"></small><h2 id="warName"></h2></div></header>
@@ -114,9 +116,10 @@
     <dt>Ride into battle</dt><dd>Tab</dd>
     <dt>Player’s handbook</dt><dd>F1 or ?</dd>
   </dl>
-  <button id="tryFord">Play Hold the Ford</button>
+  <button id="tryFord">Open Quest Path</button>
 </dialog>
 <script type="module">
+import { mountPath, pathLabel } from "./js/ui/trials.js";
 import { WARS } from "./js/sim/wars.js";
 import { icon } from "./js/ui/insignia.js";
 import { council, loadWar } from "./js/ui/kingdom.js";
@@ -135,7 +138,7 @@ async function api(path, body) {
   if (!j) return { ok: false, down: true, error: r.status === 404 || r.status === 405 ? "Open the Ranked server to sign in." : DOWN };
   j.status = r.status; return j;
 }
-const SECTIONS = ["menu", "war", "me", "auth", "kingdom", "wait"];
+const SECTIONS = ["menu", "war", "me", "auth", "kingdom", "path", "wait"];
 function show(id) {
   for (const s of SECTIONS) $(s).hidden = s !== id;
   document.body.dataset.page = id;
@@ -246,7 +249,7 @@ $("wars").innerHTML = Object.values(WARS).filter(w => warGames(w.key).length).ma
   `<button class="mode" data-war="${w.key}">${icon(w.key)}<b>${esc(w.name)}</b><span class="when">${w.key === "march" ? "Legend" : esc(w.when)}</span>${icon("next")}</button>`).join("");
 $("account").hidden = !hosted;
 $("account").onclick = () => go("?account&era=" + chosen);
-$("learn").onclick = $("tryFord").onclick = () => { location.href = "./?mode=battle&intro&banner=0"; };
+$("learn").onclick = $("tryFord").onclick = () => { $("controls").close(); go("?path"); };
 $("kingdoms").onclick = () => go("?kingdom");
 $("wars").onclick = e => {
   const b = e.target.closest("button");
@@ -288,6 +291,7 @@ function showWar(key) {
   show("war");
 }
 function resumeLabel() {
+  $("pathLabel").textContent = pathLabel();
   let w;
   try { w = loadWar(); } catch { /* council shows the save error on entry */ }
   $("resume").textContent = !w ? "Lead your kingdom’s armies" :
@@ -305,7 +309,11 @@ function route() {
   landscape(warGames(era).length ? era : "vale");
   councilPage?.abort();
   $("back").href = "./play.html";
-  if (p.has("kingdom") || p.has("realm") || p.has("enter")) {
+  if (p.has("path")) {
+    show("path");
+    councilPage = new AbortController();
+    mountPath($("path"), councilPage.signal);
+  } else if (p.has("kingdom") || p.has("realm") || p.has("enter")) {
     show("kingdom");
     councilPage = new AbortController();
     council($("kingdom"), councilPage.signal);
@@ -322,7 +330,7 @@ function route() {
   }
   const page = document.body.dataset.page;
   if (prev) {
-    const focus = page === "menu" ? prev === "kingdom" ? $("kingdoms") : document.querySelector(`[data-war="${chosen}"]`)
+    const focus = page === "menu" ? prev === "path" ? $("learn") : prev === "kingdom" ? $("kingdoms") : document.querySelector(`[data-war="${chosen}"]`)
       : document.querySelector("#" + page + " button");
     focus?.focus({preventScroll:true});
   }
@@ -403,6 +411,7 @@ addEventListener("keydown", e => {
 window.render_game_to_text = () => JSON.stringify({
   page:document.querySelector("dialog[open]")?.id || document.body.dataset.page, war:chosen,
   actions:[...document.querySelectorAll("button, #back")].filter(b => b.getClientRects().length).map(b => b.innerText),
+  puzzle:$("path").hidden ? undefined : $("path").snapshot?.(),
   focused:document.activeElement?.id
 });
 route();
