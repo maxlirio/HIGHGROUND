@@ -15,11 +15,13 @@
   --panel: #101b20f5;
   --panel-fill: linear-gradient(140deg,#1b292cf7,#0c1419fa);
   --gilt: linear-gradient(115deg,#b88c49,#f4d697 44%,#d3a558);
-  --vale: url("../assets/ui/vale.webp");
+  --landscape: url("../assets/ui/vale.webp");
   --shade: linear-gradient(90deg,#060e13e8,#071117bd 26%,#0a151d7d 40%,#08101800 63%),
            linear-gradient(0deg,#060c10bd,transparent 22%);
   color-scheme: dark;
 }
+[data-land="march"] { --landscape:url("../assets/ui/march.webp"); }
+[data-land="ardennes"] { --landscape:url("../assets/ui/ardennes.webp"); }
 button, a, summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 :focus-visible { outline: 2px solid #ffe4a9; outline-offset: 3px; }
 .wordmark {

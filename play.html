@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="css/kingdom.css">
 </head>
 <body>
-<div class="vista" aria-hidden="true"><div id="motes"></div></div>
+<div class="vista" aria-hidden="true"><div id="scenery"></div><div id="motes"></div></div>
 <main>
   <header class="mast">
     <div class="ornament"><img src="assets/ui/keep.svg" width="86" height="54" alt=""></div>
@@ -168,6 +168,7 @@ async function showMe(msg) {
   show("me"); $("meGo").disabled = true; $("meWho").textContent = "Checking…"; say($("meMsg"), msg || "");
   const s = store.get(); if (!s) return showAuth("in");
   const r = await api("auth/me", { s });
+  if ($("me").hidden || store.get() !== s) return;
   if (r.ok) { $("meWho").innerHTML = `Signed in as <b>${esc(r.me.name)}</b>`; $("meGo").disabled = false; $("meGo").focus(); return r; }
   if (r.down) { $("meWho").textContent = r.error; $("meGo").disabled = false; return null; }
   store.drop(); showAuth("in", "This device was signed out. Sign in again.", "bad"); return null;
@@ -179,7 +180,7 @@ async function signOut(all) {
     if (sub && s) { await api("push/unsubscribe", { s, endpoint: sub.endpoint }); await sub.unsubscribe(); } } catch {}
   const r = s ? await api(all ? "auth/logout-all" : "auth/logout", { s }) : { ok: true };
   if (r.down) return say($("meMsg"), r.error, "bad");
-  store.drop(); showAuth("in", all ? "Signed out on every device." : "Signed out on this device.", "good");
+  store.drop(); if (!$("me").hidden) showAuth("in", all ? "Signed out on every device." : "Signed out on this device.", "good");
 }
 $("meOut").addEventListener("click", () => signOut(false));
 $("meOutAll").addEventListener("click", () => { const b = $("meOutAll"); if (!b.classList.contains("warn")) { b.classList.add("warn"); b.textContent = "Click again: every device"; setTimeout(() => { b.classList.remove("warn"); b.textContent = "Sign out everywhere"; }, 5000); return; } signOut(true); });
@@ -202,6 +203,7 @@ $("signin").addEventListener("submit", async (e) => {
   if (!name) { mark(f, "name"); return say($("inMsg"), "Enter your name.", "bad"); }
   if (!password) { mark(f, "password"); return say($("inMsg"), "Enter your password.", "bad"); }
   busy(f, true); say($("inMsg"), "Signing in…"); const r = await api("auth/login", { name, password }); busy(f, false);
+  if ($("auth").hidden) return;
   if (r.ok) return signedIn(r);
   if (r.mustChange) { pendingChange = { name, password }; $("signin").hidden = true; $("signup").hidden = true; $("change").hidden = false; say($("chWhy"), r.error || "Choose a new password."); $("chPass").focus(); return; }
   mark(f, r.status === 401 ? "password" : null); if (r.status === 401) $("inPass").select();
@@ -213,6 +215,7 @@ $("change").addEventListener("submit", async (e) => {
   if (p1.length < 6) { mark(f, "newPassword"); return say($("chMsg"), "At least 6 characters.", "bad"); }
   if (p1 !== p2) { $("chPass2").setAttribute("aria-invalid", "true"); $("chPass2").focus(); return say($("chMsg"), "The two passwords are not the same.", "bad"); }
   busy(f, true); const r = await api("auth/change", { ...pendingChange, newPassword: p1 }); busy(f, false);
+  if ($("auth").hidden) return;
   if (r.ok) { pendingChange = null; return signedIn(r); }
   mark(f, r.field); say($("chMsg"), r.error || "That did not work.", "bad");
 });
@@ -223,6 +226,7 @@ $("signup").addEventListener("submit", async (e) => {
   if (password !== $("upPass2").value) { mark(f, null); $("upPass2").setAttribute("aria-invalid", "true"); $("upPass2").focus(); return say($("upMsg"), "The two passwords are not the same.", "bad"); }
   if (!key) { mark(f, "key"); return say($("upMsg"), "Enter the server key.", "bad"); }
   busy(f, true); say($("upMsg"), "Creating your account…"); const r = await api("auth/signup", { name, password, key }); busy(f, false);
+  if ($("auth").hidden) return;
   if (r.ok) return signedIn(r);
   mark(f, r.field); say($("upMsg"), r.error || "That did not work.", "bad");
 });
@@ -239,7 +243,7 @@ const hosted = !location.hostname.endsWith(".github.io") && !["127.0.0.1", "loca
 const warGames = war => Object.keys(GAMES).filter(g => WARS[war]?.fields?.includes(g) && (hosted || g !== "ranked"));
 for (const i of document.querySelectorAll("[data-icon]")) i.outerHTML = icon(i.dataset.icon);
 $("wars").innerHTML = Object.values(WARS).filter(w => warGames(w.key).length).map(w =>
-  `<button class="mode" data-war="${w.key}">${icon(w.key)}<b>${esc(w.name)}</b><span class="when">${esc(w.when)}</span>${icon("next")}</button>`).join("");
+  `<button class="mode" data-war="${w.key}">${icon(w.key)}<b>${esc(w.name)}</b><span class="when">${w.key === "march" ? "Legend" : esc(w.when)}</span>${icon("next")}</button>`).join("");
 $("account").hidden = !hosted;
 $("account").onclick = () => go("?account&era=" + chosen);
 $("learn").onclick = $("tryFord").onclick = () => { location.href = "./?mode=battle&intro&banner=0"; };
@@ -254,6 +258,22 @@ $("warModes").onclick = e => {
   if (b.dataset.mode === "ranked" && !store.get()) $("account").click();
   else location.href = b.dataset.go;
 };
+// Keep the Vale visible until the selected landscape has decoded. A quick Back
+// invalidates a pending load without blocking navigation or flashing a blank frame.
+function landscape(key) {
+  const layer = $("scenery");
+  $("viewArt").querySelector("span").textContent = key === "vale" ? "The Vale of Harrow" : WARS[key].name;
+  document.body.dataset.scene = key;
+  layer.classList.remove("ready");
+  if (key === "vale") return;
+  const next = new Image();
+  next.src = "./assets/ui/" + key + ".webp";
+  next.decode().then(() => {
+    if (document.body.dataset.scene !== key) return;
+    layer.dataset.land = key;
+    layer.classList.add("ready");
+  }).catch(() => {}); // the base painting remains available offline
+}
 function showWar(key) {
   chosen = key;
   const w = WARS[key];
@@ -278,6 +298,11 @@ function route() {
   const p = new URLSearchParams(location.search);
   const era = p.get("war") || p.get("era");
   const prev = document.body.dataset.page;
+  if (prev === "auth") {
+    pendingChange = null;
+    for (const el of document.querySelectorAll("input[type=password],#upKey")) el.value = "";
+  }
+  landscape(warGames(era).length ? era : "vale");
   councilPage?.abort();
   $("back").href = "./play.html";
   if (p.has("kingdom") || p.has("realm") || p.has("enter")) {
@@ -355,7 +380,8 @@ for (const dlg of document.querySelectorAll("dialog")) {
 $("viewArt").onclick = () => {
   const art = document.body.classList.toggle("art");
   $("viewArt").setAttribute("aria-pressed", String(art));
-  $("viewArt").ariaLabel = $("viewArt").title = art ? "Show menu" : "Hide menu";
+  $("viewArt").title = art ? "Show menu" : "Hide menu";
+  $("viewArt").setAttribute("aria-label", $("viewArt").title);
 };
 addEventListener("keydown", e => {
   if (document.querySelector("dialog[open]") || e.altKey || e.ctrlKey || e.metaKey) return;

@@ -1,6 +1,6 @@
 /* Keep the same horizon until the 3D scene is ready. No blur on the live field. */
 body.entering, #loading, #modal:has(.banner-pick,.bs-card) {
-  background:var(--shade),var(--vale) 77% 38%/cover no-repeat;
+  background:var(--shade),var(--landscape) 77% 38%/cover no-repeat;
 }
 body.entering :is(#hud,#view) { visibility:hidden; }
 #loading {
@@ -15,7 +15,7 @@ body.entering :is(#hud,#view) { visibility:hidden; }
 .ld-step { font:500 15px var(--ui); margin:16px 0; }
 .ld-hint { font:13px/1.45 var(--ui); }
 .ld-tip { margin-top:24px; font-size:16px; }
-#modal:has(.banner-pick,.bs-card) { background-image:linear-gradient(#07101457,#07101480),var(--shade),var(--vale); }
+#modal:has(.banner-pick,.bs-card) { background:linear-gradient(#07101457,#07101480),var(--shade),var(--landscape) 77% 38%/cover no-repeat; }
 #modal { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
 #modal :is(.banner-pick,.bs-card,.lg-card,.am-card),#battleend {
   border:1px solid #b69962a8; border-radius:2px; background:var(--panel-fill);
@@ -28,6 +28,13 @@ body.entering :is(#hud,#view) { visibility:hidden; }
 .banner-pick h2,.bs-head h2,.bs-brief h3,.be-k,.brand {
   font-family:var(--display); font-weight:600; letter-spacing:.035em;
 }
+.start-pick .sp-maps { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.start-pick .sp-go {
+  position:sticky; bottom:-22px; margin:12px -22px -22px; padding:12px;
+  display:flex; gap:8px; justify-content:center; flex-wrap:wrap;
+  border-top:1px solid var(--edge); background:#0e191e;
+}
+.start-pick .sp-go button { margin:0; font:500 14px var(--ui); padding:9px 16px; }
 .bs-head { align-items:center; flex-wrap:wrap; }
 .bs-head h2 { margin:4px 0; }
 .banner-pick > p, .bs-mapbar, .bs-lines, .bs-custom, .sg-custom, .bs-foot, .sp-row,
@@ -45,7 +52,7 @@ body.entering :is(#hud,#view) { visibility:hidden; }
 }
 .bs-sub { margin-block:15px 7px; }
 .bs-sub .bs-pay { letter-spacing:normal; }
-.bs-body { grid-template-columns:minmax(360px, .92fr) minmax(0,1.15fr); gap:22px; }
+.bs-body { grid-template-columns:clamp(340px, 100vh - 288px, 44%) minmax(0,1fr); gap:22px; }
 .bs-left { min-width:0; }
 .bs-map { width:100%; height:auto; aspect-ratio:1; border-radius:1px; }
 .bs-mapbar { flex-wrap:wrap; }
@@ -104,7 +111,7 @@ body.entering :is(#hud,#view) { visibility:hidden; }
 .preferences summary:hover { color:var(--gold); }
 .preferences .views.quality { margin-bottom:8px; }
 @media(min-width:1001px) and (max-width:1190px) {
-  .bs-body { grid-template-columns:minmax(0,.8fr) minmax(530px,1.2fr); }
+  .bs-body { grid-template-columns:minmax(0, min(40%, max(340px, 100vh - 288px))) minmax(530px,1fr); }
   .bs-roster { grid-template-columns:1fr 1fr; }
   .bs-tr { grid-template-columns:17px 1fr 20px 40px 20px 38px; }
 }
@@ -115,7 +122,7 @@ body.entering :is(#hud,#view) { visibility:hidden; }
   .bs-foot [data-go] { padding:7px 16px; }
 }
 @media(max-width:740px) {
-  #loading { justify-items:center; background-image:linear-gradient(#0610186e,#061018c9),var(--shade),var(--vale); }
+  #loading { justify-items:center; background:linear-gradient(#0610186e,#061018c9),var(--shade),var(--landscape) 80% center/cover no-repeat; }
   .ld-card { width:100%; }
   .banner-pick { padding:15px; }
   .banner-pick > .war-link { position:static; display:block; text-align:left; }
@@ -125,7 +132,7 @@ body.entering :is(#hud,#view) { visibility:hidden; }
   .bs-card { padding:12px; }
   .bs-foot { margin:12px -12px -12px; bottom:-12px; padding:8px 12px; gap:8px; }
   .bs-foot [data-go] { font-size:14px; }
-  .sp-go { display:grid; gap:6px; }
+  .start-pick .sp-go { position:static; margin:12px 0 0; padding:10px 0 0; }
   .sp-go button + button { margin:0; }
   .sp-vs { gap:6px; }
   .bs-tr { grid-template-columns:16px 1fr 21px 36px 21px 40px; }

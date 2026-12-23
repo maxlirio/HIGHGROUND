@@ -55,6 +55,7 @@ function chart(w, missions) {
 }
 const total = force => force.reduce((n, [, count]) => n + count, 0);
 export function council(el, signal) {
+  el.replaceChildren();
   const status = document.createElement("p");
   status.setAttribute("role", "alert");
   const error = () => { status.textContent = "Could not access the campaign save. Allow site storage and reload to continue."; el.prepend(status); };

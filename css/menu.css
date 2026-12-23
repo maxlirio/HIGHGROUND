@@ -9,7 +9,13 @@ body {
   color-scheme:dark; accent-color:var(--gold);
 }
 .vista, .vista::after { position:fixed; inset:0; pointer-events:none; }
-.vista { background:var(--vale) 77% 38%/cover no-repeat; z-index:-1; }
+.vista { z-index:-1; }
+.vista,#scenery { background:var(--landscape) 77% 38%/cover no-repeat; }
+#scenery:not([data-land]) { background-image:none; }
+#scenery { position:absolute; inset:0; opacity:0; transition:opacity .45s ease; }
+#scenery.ready { opacity:1; }
+[data-scene="march"] #motes i { background:#a8ffff; box-shadow:0 0 6px 2px #24ccec; }
+[data-scene="ardennes"] #motes i { background:white; box-shadow:0 0 4px white; animation-direction:reverse; }
 .vista::after { content:""; background:var(--shade); transition:opacity .4s; }
 #motes { position:absolute; inset:0; z-index:1; }
 #motes i {
@@ -89,8 +95,10 @@ footer { display:flex; align-items:center; gap:clamp(14px,2.1vw,36px); padding:c
 #viewArt .icon { width:24px; height:24px; }
 .art .vista::after { opacity:0; }
 .art :is(main,footer button:not(#viewArt),#viewArt span) { visibility:hidden; }
-.art #viewArt { opacity:.65; }
+.art #viewArt { position:fixed; right:var(--inset); bottom:3vh; opacity:.8; }
 .art #viewArt:hover { opacity:1; }
+.art :is(main, footer) { margin:0; }
+.art { overflow:hidden; }
 #back { margin-top:16px; }
 #back .icon { transform:rotate(180deg); }
 body:not([data-page="menu"]) .mast { display:none; }
@@ -131,7 +139,7 @@ form input { background:#080f15; width:100%; color:var(--ink); font-size:16px; }
 input[aria-invalid=true] { border-color:#ffad9f; }
 @media(min-width:741px) and (max-width:1050px) {
   body { --inset:5vw; }
-  .vista { background-position:69% center; }
+  .vista,#scenery { background-position:69% center; }
   .vista::after { background:linear-gradient(90deg,#071015de,#091118af 43%,transparent 77%),linear-gradient(0deg,#060b10cc,transparent 20%); }
   .wordmark { font-size:max(41px,4.45vw); }
   #menu,#war { width:100%; }
@@ -146,7 +154,7 @@ input[aria-invalid=true] { border-color:#ffad9f; }
 }
 @media(max-width:740px) {
   body { --inset:5vw; --rail:460px; padding-top:0; }
-  .vista { background-position:84% top; background-size:auto max(52svh,66vw); }
+  .vista,#scenery { background-position:84% top; background-size:auto max(52svh,66vw); }
   .vista::after { background:linear-gradient(0deg,#091218 47%,#091218dc 55%,#09121870 68%,transparent 88%); }
   main { margin:auto auto 0; padding:0; }
   body:not([data-page="menu"]) main { margin-block:auto; padding:12vh 0 0; }
@@ -157,14 +165,15 @@ input[aria-invalid=true] { border-color:#ffad9f; }
   .mode { padding:12px 14px; gap:12px; }
   #menu .wars b { font-size:clamp(14px,4.2vw,19px); }
   .when { font-size:13px; }
+  #menu .wars .mode { padding-inline:10px; gap:10px; }
   .pick { margin:18px 0 6px; }
   #viewArt span { display:none; }
   footer { width:min(100%,460px); margin:auto; margin-block:0; padding:clamp(16px,3.6svh,36px) 0; }
-  .art .vista { background-size:cover; }
+  .art .vista,.art #scenery { background-size:cover; }
 }
 @media(max-width:385px) {
   #menu .wars .mode { gap:9px; padding-inline:10px; }
-  .when { white-space:normal; max-width:70px; }
+  .when { display:none; }
   .mode .icon:last-child { width:15px; }
 }
 @media(prefers-reduced-motion:reduce) {

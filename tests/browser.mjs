@@ -68,9 +68,16 @@ try {
     await visible("#menu");
     await page.locator("[data-war=march]").click();
     assert.equal(await page.locator("#warModes button").count(),2);
+    await visible("#scenery.ready[data-land=march]");
     await capture("march");
     await page.keyboard.press("Escape");
     await visible("#menu");
+    await page.locator("[data-war=ardennes]").click();
+    await visible("#scenery.ready[data-land=ardennes]");
+    await capture("winter");
+    await page.goBack();
+    await visible("#menu");
+    assert.equal(await page.evaluate(() => JSON.parse(window.render_game_to_text()).page),"menu");
     await page.locator("[data-war=vale]").click();
     await page.locator("[data-mode=battle]").click();
     await visible(".banners");
@@ -106,6 +113,7 @@ try {
     await capture("campaign-setup");
     await page.goto(root+"?mode=battle&banner=0");
     await visible(".bs-lines");
+    await separate(".bs-map",".bs-foot");
     await capture("battle-setup");
   }
   if (fields) {
