@@ -1,3 +1,4 @@
+import { screenedFrom } from "./fieldcraft.js";
 // Battle AI shared by delegated player commanders and the enemy general.
 // It reasons with the same terrain analysis the player sees, weighted by the commander's
 // disposition (a Stubborn Defender takes the hill and waits; a Hotspur charges).
@@ -51,8 +52,10 @@ export function commandBattle(w, cmd) {
   // what he knows of the enemy: the bodies he can see, and where he last saw the rest (a line that has
   // stepped back over a rise has not vanished; before, losing sight of it froze the whole army)
   const seen = cmd.seen || (cmd.seen = new Map());
+  const unseen = u => u.stance && mine.every(observer => screenedFrom(w,observer,u));
   for (const u of w.units.values()) {
     if (!isFoe(w, cmd.team, u.team) || !u.members.length || u.isWorkers) continue;
+    if (unseen(u)) { seen.delete(u.id); continue; }
     if (!cmd.V || canSee(cmd.V, cmd.team, u.ax, u.ay)) seen.set(u.id, { id: u.id, team: u.team, arm: u.arm, ax: u.ax, ay: u.ay, fx: u.fx, fy: u.fy, members: u.members, state: u.state, c: u.c, hold: u.hold, moving: u.moving, retired: u.retired, live: u });
   }
   const foes = [];

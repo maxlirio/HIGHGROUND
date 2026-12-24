@@ -1,3 +1,4 @@
+import { eligible, enoughCover } from "../sim/fieldcraft.js";
 // "What should they do there?" — the popup after clicking a destination with troops selected.
 import { analysePoint } from "../sim/analysis.js";
 import { FORMATIONS } from "../sim/arms.js";
@@ -18,6 +19,7 @@ export function orderContext(w, units, pt, side = null) {
   const team = units[0]?.team ?? 0, near = (x, y, r) => Math.hypot(x - pt.x, y - pt.y) < r;
   const arm = (u) => ARMS[u.arm] || {};
   const c = {
+    canHide: w.fieldcraft && units.length && units.every(eligible),
     foot: units.some((u) => !arm(u).mounted && !arm(u).engine && !u.isWorkers),
     villagers: units.some((u) => u.isWorkers), missile: units.some((u) => arm(u).missile),
     light: units.some((u) => arm(u).missile || ["hobelars", "scouts"].includes(u.arm)), scouts: units.some((u) => ["scouts", "hobelars"].includes(u.arm)),
@@ -170,7 +172,11 @@ export function openOrderPopup(el, w, screen, point, onChoose, onCancel, opts = 
   if (c.onWalls && !(opts.castle || []).some((o) => o.kind === "cs-tw-down")) main.push(btn("come_down", "Come down", "off the walls by the ladders and stairs; they form behind the wall"));
   if (c.foot && c.ownWalls && !(opts.castle || []).some((o) => o.kind === "cs-tw-all")) more.push(btn("man_walls", "Man the walls", "each company up onto the nearest stretch, bows first"));
   if (c.foot) more.push(btn("fortify", "Dig in", "ditch and stakes where they stand"));
-  if (c.foot || c.light) more.push(btn("ambush", "Ambush", "hide, strike when they come close"));
+  if (c.canHide) {
+    main.push(btn("prone","Lie low here","Cross to this spot, lie flat and hold fire"));
+    main.push(enoughCover(A.conceal) ? btn("ambush","Ambush here","Hide in cover until they approach")
+      : '<button disabled>Ambush<small>Find a grove with at least 35% concealment</small></button>');
+  } else if (!w.fieldcraft && (c.foot || c.light)) more.push(btn("ambush", "Ambush", "hide, strike when they come close"));
   if (c.light) more.push(btn("skirmish", "Skirmish", "shoot and keep their distance"));
   if (c.scouts) more.push(btn("scout", "Scout", "look, report, avoid fights"));
   if (c.dragon?.summoned) { main.push(btn("dragon-move", "Dragon: fly here", `${c.dragon.name} wings to this spot and lands`, "primary")); main.push(btn("dragon-breathe", "Dragon: FIRE", c.dragon.near < 38 ? "a cone of flame across this ground" : "too far — fly it closer first", c.dragon.near < 38 ? "primary" : "")); }
@@ -182,13 +188,13 @@ export function openOrderPopup(el, w, screen, point, onChoose, onCancel, opts = 
     <button class="x" data-cancel title="Cancel (X)">✕</button>
     <h4>${c.work?.b ? BUILDINGS[c.work.b.kind]?.name || A.name : c.workshop ? BUILDINGS[c.workshop.kind]?.name || A.name : A.name} · ${Math.round(A.h)} m</h4>
     ${opts.facing !== undefined ? `<div class="facing"><span class="dial" style="transform:rotate(${(-opts.facing * 180 / Math.PI).toFixed(0)}deg)">➜</span> Facing ${compass(opts.facing)} · front about ${Math.round(opts.frontage)} m</div>` : `<div class="facing tip">Right-drag the ground to set their facing</div>`}
-    <div class="terr">Rise ${A.prominence >= 0 ? "+" : ""}${A.prominence.toFixed(0)} m · slope ${Math.round(Math.atan(A.slope) * 57.3)}° · cover ${pct(A.cover)} · defensibility <b>${pct(A.defensible)}</b>${A.notes.length ? "<br>" + A.notes.slice(0, 2).map((n) => "• " + n).join("<br>") : ""}</div>
+    <div class="terr">Rise ${A.prominence >= 0 ? "+" : ""}${A.prominence.toFixed(0)} m · slope ${Math.round(Math.atan(A.slope) * 57.3)}° · cover ${pct(A.cover)}${c.canHide ? " · concealment "+pct(A.conceal) : ""} · defensibility <b>${pct(A.defensible)}</b>${A.notes.length ? "<br>" + A.notes.slice(0, 2).map((n) => "• " + n).join("<br>") : ""}</div>
     ${opts.castle?.length ? `<div class="sub">${opts.castleTitle || "Castle"}</div><div class="grid siege">${opts.castle.map((o) => btn(o.kind, o.label, o.hint)).join("")}</div>` : ""}
     <div class="grid main">${main.join("")}</div>
     ${more.length ? `<div class="grid more">${more.join("")}</div>` : ""}
     <div class="seg"><span>Formation</span>${fms.map((k) => `<button data-f="${k}">${FORMATIONS[k].name.replace("Deep block", "Deep")}</button>`).join("")}</div>
     <div class="seg"><span>Pace</span><button data-p="march" class="on">March</button><button data-p="quick">Quick</button><button data-p="charge">Run</button></div>
-    ${c.missile ? `<div class="seg"><span>Bows</span><button data-k="loose">At will</button><button data-k="volley">Volleys</button><button data-k="holdfire">Hold fire</button></div>` : ""}
+    ${c.missile ? `<div class="seg"><span>Fire</span><button data-k="loose">At will</button><button data-k="volley">Volleys</button><button data-k="holdfire">Hold fire</button></div>` : ""}
     <label class="chain"><input type="checkbox" id="append" ${opts.append ? "checked" : ""}> Add as next step <small>Shift-click does this</small></label>`;
   let formation = null, pace = "march";
   el.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { formation = formation === b.dataset.f ? null : b.dataset.f; el.querySelectorAll("[data-f]").forEach((x) => x.classList.toggle("on", x.dataset.f === formation)); });

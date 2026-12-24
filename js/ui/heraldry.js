@@ -1,3 +1,4 @@
+import { warMenuLink } from "./map-pick.js";
 // Heraldry: banners drawn in code (tinctures, divisions, charges). The player picks one before the
 // game; its colours become the team's colours everywhere (dots, badges, flags on every building).
 // Factions come later — for now a banner is identity and colour only.
@@ -197,7 +198,7 @@ export function buildForge(host, { start = null, onTake, takeLabel = "Take these
 export function chooseBanner(el) {
   return new Promise((resolve) => {
     let saved = null; try { saved = +localStorage.getItem("hg.banner"); } catch { /* private mode */ }
-    el.innerHTML = `<div class="banner-pick"><div class="lg-kicker">HIGHGROUND</div><h2>Choose your banner</h2>
+    el.innerHTML = `<div class="banner-pick">${warMenuLink()}<div class="lg-kicker">HIGHGROUND</div><h2>Choose your banner</h2>
       <p>Your arms fly over every building you raise, and your men wear your colours.</p>
       <div class="bn-tabs"><button data-t="known" class="on">Known arms</button><button data-t="forge">Forge your own</button></div>
       <div class="banners"></div><div class="bn-forge" hidden></div></div>`;

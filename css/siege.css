@@ -62,3 +62,9 @@ body.sgpick #view { cursor: crosshair !important; }
 @media (max-width: 1000px) { .sg-reck .am-grid { grid-template-columns: 1fr; } #siegepanel { width: 300px; } }
 /* the chronicle stays clear of the View panel above it (both on the right; the panel is ~500 px tall) */
 body.siege-mode #chron { max-height: max(120px, min(34vh, calc(100vh - 580px))); }
+
+.sg-control { padding:8px 10px; font:13px/1.35 var(--ui); color:var(--ink); border:1px solid #ab884985; background:#162123; }
+.sg-control b { color:var(--gold); }
+.sg-control span { float:right; font-size:12px; }
+.sg-control progress { width:100%; height:7px; display:block; margin:6px 0; accent-color:var(--gold); }
+#siegepanel [data-act=blockade] { color:var(--gold); border-color:var(--gold); }

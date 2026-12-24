@@ -1,4 +1,3 @@
-import { CROWNS } from "../sim/kingdom.js";
 import { customConfig } from "./battle-setup.js";
 import { deployMove } from "../sim/battlefield.js";
 
@@ -8,9 +7,9 @@ const fields = [
   [2650, 2470, 2.5], [835, 3380, -1.0], [1880, 2700, 0.2],
 ];
 export function missionConfig(m, places) {
-  const [x,y,heading] = fields[m.target], defence = m.kind === "defend", raid = m.kind === "raid";
+  const [x,y,heading] = fields[Math.floor(m.target/2)], defence = m.kind === "defend", raid = m.kind === "raid";
   const cfg = customConfig({ site: { x,y }, axis: heading + (defence ? 0 : Math.PI),
-    names: [CROWNS[m.player].name, CROWNS[m.foe].name], places, host: m.own, foe: m.enemy,
+    names: m.names, places, host: m.own, foe: m.enemy,
     temper: defence ? "aggressive" : raid ? "defensive" : "inspiring", tod: raid ? "dawn" : "noon" });
   cfg.name = m.title;
   cfg.brief = m.kind === "defend" ? "Hold for six minutes. Do not let 20 enemy troops hold your line for 20 seconds."

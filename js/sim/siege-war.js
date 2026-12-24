@@ -613,6 +613,7 @@ function killN(w, G, team, n) {
 // ── works in the camp: ladders, a ram, a tower, mantlets — made by the host's own carpenters (days), the engine's crew
 // drafted out of a company of foot (nobody is conjured: the men are taken from the foot)
 export function startWork(w, G, kind, bid) {
+  if (G.cfg.town && G.att===G.PLAYER && ENGINES.includes(kind) && kind!=="mantlet") return null;
   const W = WORKS[kind]; if (!W) return null;
   if (G.works.some((q) => q.kind === kind && !q.done)) return null;
   if (kind === "fill") { const b = w.buildings.find((x) => x.id === (bid ?? G.ai[G.att].target)); if (!b || !moatBefore(w, G, b)) return null; bid = b.id; }
@@ -688,6 +689,25 @@ function phaseTick(w, G) {
   if (G.phase === "keep" && prev !== "keep") note(w, G, { kind: "keep", kicker: C.keep?.ward ? "The inner ward" : "The keep", text: `${cap(G.names.side(G.def))} hold out in ${C.keep?.ward ? "the inner ward" : "the keep"}: the last refuge`, good: G.def, x: C.keep?.x, y: C.keep?.y, sal: 0.8, once: "keep" });
   if (G.phase === "inside" && prev !== "inside" && prev !== "keep") note(w, G, { kind: "inside", kicker: "In the bailey", text: `${cap(G.names.side(G.att))} are inside the curtain: the fight is in the bailey`, good: G.att, x: C.x, y: C.y, sal: 0.9, once: "inside" });
 }
+// In Kingdoms, a decisive occupation of the courtyard can end a siege.
+// Count living fighters at their actual positions, never unit destinations,
+// artillery crews, prisoners or fugitives. Fast-forward cannot fill the timer.
+export const OCCUPY_SECONDS=10;
+export function occupation(w,G) {
+  const S=w.S,inside=[0,0];
+  for(const team of [G.att,G.def])for(const u of G.units[team]) {
+    if(u.state==="routing"||ARMS[u.arm].engine||u.role==="miners")continue;
+    for(const id of u.members) {
+      if(!S.alive[id]||S.status[id]>=ST_FLEE||S.state[id]===S_CAPT||S.state[id]===S_FLEE)continue;
+      if(insideCastle(w,G,S.x[id],S.y[id]))inside[team]++;
+    }
+  }
+  const attackers=inside[G.att],defenders=inside[G.def];
+  const winning=attackers>=8 && attackers>defenders && !G.fast;
+  const since=winning?(G.control?.since??w.time):null;
+  const elapsed=since===null?0:Math.max(0,w.time-since);
+  return G.control={attackers,defenders,since,elapsed};
+}
 // how it ends
 function judge(w, G) {
   if (G.outcome) return;
@@ -697,9 +717,12 @@ function judge(w, G) {
   G.fight = [0, 0]; G.fight[G.def] = defFight; G.fight[G.att] = attFight;
   const C = G.castle;
   if (defFight === 0) { end(w, G, G.att, "taken", defAll ? "the last of the garrison threw down their arms" : "the last of the garrison fell"); return; }
+  if(G.cfg.town && occupation(w,G).elapsed>=OCCUPY_SECONDS) {
+    end(w,G,G.att,"taken","the attackers held the courtyard for ten seconds");return;
+  }
   // the keep entered and hardly a man left standing in it
   if (G.phase === "keep" && G.now && G.now.attKeep > 10 && G.now.defKeep < Math.max(4, G.now.attKeep * 0.15)) { end(w, G, G.att, "taken", `${C.keep?.ward ? "the inner ward" : "the keep"} was stormed`); return; }
-  if (G.hunger >= 7) { end(w, G, G.att, "starved", `after ${Math.round(G.hunger)} days without bread the garrison opened the gate`); return; }
+  if (G.hunger >= (G.cfg.town?3:7)) { end(w, G, G.att, "starved", `after ${Math.round(G.hunger)} days without bread the garrison opened the gate`); return; }
   if (attFight < 10) end(w, G, G.def, "abandoned", "the besieging host was all but destroyed");
 }
 export function end(w, G, winner, how, why, { yielded = how === "terms" || how === "starved" } = {}) {

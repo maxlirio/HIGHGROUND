@@ -6,25 +6,37 @@ Command an army from above, then press **Tab** to join the fight on the ground. 
 
 ## Start here
 
-In **Hold the Ford**, select the longbows. Drag them to a spot where they can see the crossing or use **Move to the rise**. Keep the spears in front and sound the advance. Relief arrives in three minutes. You lose the crossing if twelve enemy soldiers hold your bank for fifteen seconds.
+**Quest Path** starts with six short map puzzles across the three wars. Choose a position and an order, then watch the result. Earn one star for solving, one for avoiding mistakes and one for playing without hints. Replaying can improve your best score. Progress is saved in this browser and is separate from Kingdoms.
 
-In **Kingdoms**, choose Ashby, Rookham or Blackfell. You start with two cities. Capture all six to win.
+In a solo battle, select infantry and choose **Lie low** to reduce their profile and hold fire. A nearby enemy makes them rise. Choose **Rise** or issue a new movement order to move again. **Ambush** requires the banner and at least 60% of the company in thick vegetation. Hidden companies wait until an enemy comes within 24 metres for melee troops or 55 metres for shooters. Use the Cover overlay to find promising ground. You can also select either order at a destination.
 
-- The towns gather grain, recruit soldiers and build improvements automatically. Each battle advances two days. Each real hour advances one more day.
-- Attack to take a city or raid to seize grain and reduce enemy reserves. Every third turn you have to defend a city. Borders only change after a battle you play.
-- One war is saved in this browser on this site. Resume returns to deployment with the same armies. Starting another war replaces this save. The solo campaign needs no account.
+Choose **Practise in 3D** on the path to play the full ford battle. In **Hold the Ford**, select the longbows. Drag them to a spot where they can see the crossing or use **Move to the rise**. Keep the spears in front and sound the advance. Relief arrives in three minutes. You lose the crossing if twelve enemy soldiers hold your bank for fifteen seconds.
+
+**Kingdoms** uses the original HIGHGROUND accounts on the private game server. Sign in with your existing name and password to open your own council. Each of the six players starts with a protected capital and a frontier town. Your original name and banner identify your forces. The six kingdoms share 36 towns, including 24 independent towns guarded by local troops at the start.
+
+The treasury shows your stock and five-minute income. Each town adds a local bonus of 30 gold, 30 grain, 25 timber, 6 iron or 4 horses. Only mines produce iron and only pastures raise horses. A successful siege gives the first shipment immediately. Independent towns can be taken but have no royal treasury to raid.
+
+Use **Battles → Sieges → Plan for** to see the supplies missing for an order. Select a resource or use **Find** in the recruitment list to highlight the closest source. Pick another destination to compare roads. Follow the route one siege at a time. You can always raise spearmen, longbowmen and covered rams without iron or horses.
+
+- **Cities** is a management screen with a rotatable 3D model of the selected town. The viewer uses only the existing town assets. There are no units to command. The separate Solo campaign has no effect on this shared map.
+- Choose Merchant guilds, River farms or Royal foundry and a defence path for each city. The builders alternate between the two plans, handle town hall prerequisites and save partial work. Each five-minute shift also delivers resources according to the production policy. Reinvest uses 10 gold and 10 timber from each shift while work remains, doubling building speed. Progress continues offline.
+- **Army & siege** takes up to four paid orders per town. A Royal foundry speeds training and unlocks the barracks and siege yard upgrades. A level II siege yard can build trebuchets and siege towers.
+- **Battles** is the only place to launch or resume a Kingdoms expedition. You can raid or besiege only across a single road from one of your towns. Capitals can be raided but never captured. If a border changes and the route is lost, the expedition and supplies return. Every third turn offers a defence against an adjacent ruler.
+- Send 20 to 600 troops and up to five engines. One grain feeds every five soldiers or crew after the first 40. Survivors and intact engines return. A resumed battle restarts with the reserved expedition.
+- Take a keep, force a surrender, blockade the garrison or hold the courtyard for 10 seconds with at least eight fighters and more troops inside than the defenders. A captured city keeps completed buildings and refunds queued army orders to its former ruler.
+- Battles run locally against AI commanders. The server checks ownership, resources, orders, casualty bounds and competing claims to a town. It trusts the device to report the result.
 
 | War | Local play |
 | --- | --- |
-| The Vale | Hold the Ford, Kingdoms, Campaign, Pitched Battle, Siege |
+| The Vale | Quest Path, Hold the Ford, Campaign, Pitched Battle, Siege |
 | The Riven Marches | Pitched Battle, Siege |
 | The Ardennes | Pitched Battle |
 
-Ranked uses a separate account and game server. GitHub Pages and the local preview offer the local modes. The former Realm menu and attack alerts have been retired. Old Realm links lead to Kingdoms. Existing server data is separate.
+Ranked and Kingdoms use the same game account. GitHub Pages and the local preview offer the local modes. The former Realm menu and attack alerts have been retired. Old Realm links lead to Kingdoms. Existing server data is separate.
 
 ## Run and test
 
-Use a complete checkout with the maps, models and vendored Three.js files. From its root, run `python3 -m http.server 8419 --bind 127.0.0.1` and open [the local menu](http://127.0.0.1:8419/play.html). Keep the same address and browser profile to return to a saved kingdom.
+Use a complete checkout with the maps, models and vendored Three.js files. From its root, run `python3 -m http.server 8419 --bind 127.0.0.1` and open [the local menu](http://127.0.0.1:8419/play.html). To play Kingdoms, open the installed app. A static server has no account service.
 
 With Node.js 24, run `npm test`. The simulation tests use the actual Vale map. They cover setup, field geometry, army budgets, terrain recovery, campaign saves, mission outcomes and the Ranked retry flow with a simulated server.
 

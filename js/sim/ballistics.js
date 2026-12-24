@@ -1,8 +1,9 @@
+import { LOW, heightOf, clearStance, takingPosition } from "./fieldcraft.js";
 // Missiles (docs/combat-research.md §9): point-mass ballistics with quadratic drag, lowest-trajectory
 // solutions tabulated per missile and height difference, area vs aimed dispersion, arrows resolved at
 // impact against the men actually standing under the falling shaft (plan footprint + silhouette at the
 // impact angle), shields, pavises, cover, wind, ammunition and recovery, and missile stress.
-import { S_IDLE, S_FIGHT, S_FLEE, S_RALLY, S_CAPT, ST_FLEE, ST_RALLY, ST_FORMED, ST_WAVER, ST_SHAKEN, W_LIGHT, W_INCAP, clamp } from "./soldiers.js";
+import { S_IDLE, S_FIGHT, S_FLEE, S_RALLY, S_CAPT, ST_FLEE, ST_RALLY, ST_FORMED, ST_WAVER, ST_SHAKEN, W_LIGHT, W_INCAP, clamp, releaseTimes } from "./soldiers.js";
 import { ARM_BY_ID } from "./arms.js";
 import { MISSILES, MISSILE_KEYS, SHIELDS, SH_PAVISE, Z_HORSE, M_BROAD } from "./kit.js";
 import { neighbours, DT } from "./world.js";
@@ -101,7 +102,7 @@ export function missileUnit(w, cs, u) {
   const S = w.S, c = u.c; if (!c) return;
   const A = ARM_BY_ID[S.arm[u.members[0]]]; if (!A.missile || c.broken) return;
   const key = A.missile, M = MISSILES[key], t = w.time, rng = w.rng;
-  if (u.holdFire || u.fireMode === "hold") return;
+  if (u.stance || (w.fieldcraft && takingPosition(u)) || u.holdFire || u.fireMode === "hold") return;
   if (u.fireMode === "volley" && u.volleyAt) return volleyUnit(w, cs, u, A, key, M);
   // target choice every 2 s: nearest visible enemy body in range, cavalry coming at us first; never
   // into a melee where our own men stand (§9 — the archers stop when the lines meet)
@@ -111,13 +112,13 @@ export function missileUnit(w, cs, u) {
     // (castle.js: bowmen up on a wall-walk or a tower shoot from its height, over the heads of their own men at the wall foot)
     const up = w.levelH && S.lvl[u.members[0]] ? w.levelH(u.members[0]) : 0;
     for (const v of w.units.values()) {
-      if (!isFoe(w, u.team, v.team) || !v.members.length || (v.c?.broken && !u.shootRouters)) continue;
+      if (v.stance === "ambush" || !isFoe(w, u.team, v.team) || !v.members.length || (v.c?.broken && !u.shootRouters)) continue;
       if (v.courier && w.couriers?.some((q) => q.unit === v.id && q.to === u.team)) continue; // (a courier with a letter for us: js/sim/couriers.js)
       const vx = v.fx ?? v.ax, vy = v.fy ?? v.ay, d = Math.hypot(vx - u.ax, vy - u.ay);
       if (!Number.isFinite(d)) continue;
       const dh = w.map.h(u.ax, u.ay) + up - w.map.h(vx, vy);
       if (d > maxRange(key, dh) * 0.97 * windReach(w, (vx - u.ax) / (d || 1), (vy - u.ay) / (d || 1)) || d < 3) continue;
-      if (!w.map.los(u.ax, u.ay, 2.2 + up, vx, vy, 1.6)) continue;
+      if (!w.map.los(u.ax, u.ay, 2.2 + up, vx, vy, heightOf(v.stance))) continue;
       if (!up && friendsNear(cs, u.team, vx, vy)) continue;
       const cav = ARM_BY_ID[S.arm[v.members[0]]].mounted && v.c?.phase === "charge";
       // the enemy's own bows, shooting at us, come before his foot standing out of the fight (the archery duel
@@ -129,6 +130,9 @@ export function missileUnit(w, cs, u) {
     c.mtgt = best;
   }
   const tgt = c.mtgt; if (!tgt || !tgt.members.length) return;
+  if (tgt.stance === "ambush" || (tgt.stance === "prone" && !clearShot(w,u,tgt))) {
+    c.mtgt = null; c.mT = 0; return;
+  }
   faceMark(w, u, tgt.fx ?? tgt.ax, tgt.fy ?? tgt.ay);
   if (t < (c.nextVolley || 0)) return; // nobody's shaft is ready yet
   const W = weather(w);
@@ -170,8 +174,13 @@ function faceMark(w, u, tx, ty) {
 //            ground (u.volleyAt = { unit } | { x, y }), every BAL.volleyPeriod × the missile's own reload (a
 //            longbow company every ~7 s, crossbows every ~20 s), the shafts spread over the target's footprint.
 // setFireMode(w, u, mode, at) is the one entry point (at = { x, y } or { unit: id }).
+function clearShot(w,u,tgt) {
+  const i=u.members[0], up=w.levelH && w.S.lvl[i] ? w.levelH(i) : 0;
+  return w.map.los(u.ax,u.ay,2.2+up,tgt.fx ?? tgt.ax,tgt.fy ?? tgt.ay,heightOf(tgt.stance));
+}
 export function setFireMode(w, u, mode, at = null) {
   if (!u || !ARM_BY_ID[w.S.arm[u.members[0]]]?.missile) return false;
+  if (w.fieldcraft && mode !== "hold") clearStance(u);
   u.fireMode = mode; u.holdFire = mode === "hold";
   u.volleyAt = mode === "volley" ? at : null;
   if (u.c) u.c.nextVolley = 0;
@@ -181,6 +190,7 @@ function volleyUnit(w, cs, u, A, key, M) {
   const S = w.S, c = u.c, t = w.time, rng = w.rng, V = u.volleyAt;
   const tv = V.unit !== undefined ? w.units.get(V.unit) : null;
   if (V.unit !== undefined && (!tv || !tv.members.length)) { u.fireMode = "will"; u.volleyAt = null; return; } // (target gone: back to loosing at will)
+  if (tv && (tv.stance === "ambush" || !clearShot(w,u,tv))) return;
   const tx = tv ? (tv.fx ?? tv.ax) : V.x, ty = tv ? (tv.fy ?? tv.ay) : V.y;
   faceMark(w, u, tx, ty);
   const W = weather(w), rofMul = W.bowstring?.rofMul ?? 1;
@@ -223,12 +233,12 @@ export function fire(w, cs, i, key, ax, ay, avx, avy, tid = -1) {
   // lead a moving target by its velocity over the flight time
   ax += (avx || 0) * sol.t; ay += (avy || 0) * sol.t;
   R = Math.hypot(ax - sx, ay - sy); sol = solve(key, R / wr, dh); if (!sol) return false;
-  S.ammo[i]--; cs.stats.arrows++;
+  S.ammo[i]--; cs.stats.arrows++; releaseTimes(S)[i] = t;
   const ux = (ax - sx) / (R || 1), uy = (ay - sy) / (R || 1);
   S.facing[i] = Math.atan2(uy, ux);
   const skill = S.skill[i] * S.skillMul[i];
   const disp = (W.missileDispersionMul ?? 1) * (w.night ? 2.5 : 1);
-  let eLong, eLat;
+  let eLong, eLat, burstHeight;
   if (R <= Math.min(BAL.aimedMax, W.aimedFireMaxM ?? 1e9) && tid >= 0) {
     const sd = (BAL.aimedSig[0] + (BAL.aimedSig[1] - BAL.aimedSig[0]) * clamp((skill - 0.2) / 0.7, 0, 1)) * Math.PI / 180 * disp;
     eLat = rng.normal(0, R * sd);
@@ -237,12 +247,15 @@ export function fire(w, cs, i, key, ax, ay, avx, avy, tid = -1) {
   } else {
     const sk = 1.35 - 0.5 * clamp(skill, 0, 1); // DESIGN: σ 0.04·R is for experienced archers (skill ~0.7)
     eLong = rng.normal(0, BAL.sigLong * R * sk * disp); eLat = rng.normal(0, BAL.sigLat * R * sk * disp);
+    // Area fire spreads across the formation in height as well as depth. A flat bullet
+    // crossing the target at chest level must clear someone lying underneath it.
+    if (w.fieldcraft && M.fx === "bullet") burstHeight = rng.next() * BAL.standH;
   }
   // wind drift (WEATHER.wind: ≈0.45 m per m/s of crosswind at 200 m, ∝ R²)
   if (w.wind) { const cross = -w.wind.x * uy + w.wind.y * ux, along = w.wind.x * ux + w.wind.y * uy; eLat += cross * 0.45 * (R / 200) ** 2; eLong += along * 0.35 * (R / 200) ** 2; }
   const lx = ax + ux * eLong - uy * eLat, ly = ay + uy * eLong + ux * eLat;
   const E = sol.E * (W.bowstring?.energyMul ?? 1) + (dh > 0 ? 0 : 0);
-  cs.flights.push({ tI: t + sol.t, x: lx, y: ly, ux, uy, ang: sol.ang, E, mode: M.mode, by: i, team: S.team[i], R, key, x0: sx, y0: sy, t0: t }); // (x0, y0, t0: launch point and time, for the renderer's arc)
+  cs.flights.push({ tI: t + sol.t, x: lx, y: ly, ux, uy, ang: sol.ang, E, mode: M.mode, by: i, team: S.team[i], R, key, burstHeight, x0: sx, y0: sy, t0: t }); // (x0, y0, t0: launch point and time, for the renderer's arc)
   return true;
 }
 
@@ -258,23 +271,27 @@ export function flightTick(w, cs) {
 function land(w, cs, f) {
   const S = w.S, rng = w.rng, ctx = cs.ctx;
   if (w.siege) w.siege.arrow(w, f); // a shaft coming down on an enemy engine may be a fire arrow (siege.js)
-  const tanA = Math.max(0.03, Math.tan(f.ang));
+  const slope = Math.tan(f.ang), tanA = Math.max(0.03, slope);
   const Lsh = Math.min(30, BAL.standH / tanA), LshH = Math.min(40, BAL.horseH / tanA);
   // search the strip the falling shaft sweeps through the last 1.7 m (2.6 m for riders) of its fall
   const L = Math.max(Lsh, LshH);
   const mx = f.x - f.ux * L / 2, my = f.y - f.uy * L / 2;
   neighbours(w, mx, my, L / 2 + 1, nb);
-  let hit = -1, best = 1e9;
+  let hit = -1, best = -Infinity;
   for (const o of nb) {
-    if (S.state[o] === S_CAPT) continue;
+    if (o === f.by || S.state[o] === S_CAPT) continue;
     const mounted = S.horseOK[o] === 1;
     const dx = S.x[o] - f.x, dy = S.y[o] - f.y;
     const along = -(dx * f.ux + dy * f.uy);            // metres back up the flight path from the landing point
     const lat = Math.abs(-dx * f.uy + dy * f.ux);
     const r = mounted ? BAL.horseR : BAL.footR;
-    const len = (mounted ? LshH : (S.posture[o] ? 0.3 / tanA : Lsh));
-    if (lat > r || along < -r || along > len + r) continue;
-    if (along > best) continue; // earlier along the path = struck first
+    if (lat > r || along < -r || along > (mounted ? LshH : Lsh) + r) continue;
+    const height = mounted ? BAL.horseH : S.posture[o] ? 0.3 :
+      w.units.get(S.unit[o])?.stance === "prone" ? LOW : BAL.standH;
+    const above = f.burstHeight == null ? (along-r)*tanA : f.burstHeight + Math.max(0,along-r)*slope;
+    if (above > height) continue;
+    // Larger distances back from the landing point are reached FIRST.
+    if (along <= best || (f.x0 != null && (S.x[o]-f.x0)*f.ux + (S.y[o]-f.y0)*f.uy <= 0)) continue;
     best = along; hit = o;
   }
   // stress on the men it lands among (§11.2): +0.006 per arrow "within 3 m", ×2 if friends are falling.
@@ -369,7 +386,7 @@ export function blast(w, cs, f, M) {
     // survived in a scrape, and why spacing is worth something in 1944.
     const f0 = Math.pow(1 - d / R, 1.5);
     const cov = coverAt(w, S.x[o], S.y[o]);
-    const shelter = Math.max(0.1, 1 - cov.hard * 0.8 - cov.soft * 0.3) * (S.posture[o] !== 0 ? 0.3 : 1);
+    const shelter = Math.max(0.1, 1 - cov.hard * 0.8 - cov.soft * 0.3) * (S.posture[o] !== 0 || w.units.get(S.unit[o])?.stance === "prone" ? 0.3 : 1);
     // everyone inside hears it and feels it, whether or not the splinters find them
     S.stress[o] = Math.min(3, S.stress[o] + 0.4 * f0 * (1.3 - S.courage[o]));
     if (rng.next() > 0.9 * f0 * shelter) continue;

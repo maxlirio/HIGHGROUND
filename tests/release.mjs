@@ -8,7 +8,9 @@ import { DISPOSITIONS } from "../js/sim/legend.js";
 import { rosterOf } from "../js/sim/eras.js";
 import { wireMapSelect } from "../js/ui/map-pick.js";
 import { loadMap } from "../js/sim/map.js";
-import { found, orders, lands, finished, grow, muster, resolve } from "../js/sim/kingdom.js";
+import { found, orders, lands, grow, muster, resolve, manage, recruit, upgradeWorld, output, settlement, SHIFT } from "../js/sim/kingdom.js";
+import { canMarch, ROADS, approach, FREE, supplyRoutes, BONUS } from "../js/sim/frontier.js";
+import { project,preview } from "../js/sim/city.js";
 import { fordConfig, prepareLesson, missionConfig } from "../js/ui/mission-battle.js";
 import { prepareField, setupBattle } from "../js/sim/battle.js";
 import { makePlaces } from "../js/ui/places.js";
@@ -20,7 +22,13 @@ import { legendSystem } from "../js/sim/legend.js";
 import { makeVision, updateVision } from "../js/sim/vision.js";
 import { makeObstacles, loadVegetation, obstacleSystem } from "../js/sim/obstacles.js";
 import { featuresFromMapData } from "../js/sim/features.js";
-import { reportMission } from "../js/ui/kingdom.js";
+import { townSiege, buildDistricts, siegeReport } from "../js/sim/stronghold.js";
+import { makeTown } from "../js/sim/economy.js";
+import * as castleApi from "../js/sim/castle.js";
+import { ensureSiege,siegeSystem } from "../js/sim/siege.js";
+import { setupSiegeRun } from "../js/ui/siege-run.js";
+import { end as endSiege, startWork, passDays, occupation } from "../js/sim/siege-war.js";
+import { fixture, roster, session } from "./kingdom-fixture.mjs";
 
 const file = path => readFile(new URL("../" + path, import.meta.url));
 async function fetcher(path) {
@@ -93,46 +101,107 @@ test("one bad tile recovers without a hole and no usable source fails closed", a
   await assert.rejects(loadMap("maps/vale", p => p.endsWith("height.f32") ? {ok:false} : broken(p)), /height/);
 });
 
-test("cities work offline, battles alone move borders, losses, draws and victories persist once", () => {
-  for (let i=0;i<3;i++) for (const win of [true,false]) {
-    const w=found(i,100,"test");
-    const m=muster(w,orders(w)[0].key), original=JSON.stringify(m);
+test("six named kingdoms grow, defend, raid and capture towns while capitals stay protected",()=>{
+  for (let i=0;i<6;i++) {
+    const w=found(roster,100);
+    const m=muster(w,i,orders(w,i)[0].key,"field-1");
+    const snapshot=structuredClone(m);
     grow(w,36000000+100);
     assert.equal(lands(w,i).length,2);
-    assert.ok(w.cities.every(c => c.level>=2 && c.levy>40));
-    assert.equal(JSON.stringify(orders(w)[0]),original);
-    assert.ok(resolve(w,m.key,-1,[1,3]));
-    assert.equal(lands(w,i).length,2);
-    assert.equal(resolve(w,m.key,0,[0,0]),false);
-    while (!finished(w) && w.turn<15) {
-      const next=muster(w,orders(w)[0].key);
-      assert.equal(next.kind==="defend",w.turn%3===0);
-      assert.ok(resolve(w,next.key,win?0:1,[12,30]));
+    assert.ok(w.cities.every(c=>c.build.hall>=1&&c.levy>40));
+    assert.deepEqual(orders(w,i)[0],snapshot);
+    assert.deepEqual(m.names,[roster[i].name,roster[m.foe].name]);
+    assert.deepEqual(m.banners,[roster[i].banner,roster[m.foe].banner]);
+    assert.ok(resolve(w,i,m.key,-1,[1,3]));
+    assert.equal(resolve(w,i,m.key,0,[0,0]),false);
+    const raid=muster(w,i,orders(w,i).find(x=>x.kind==="raid").key,"raid");
+    const city=w.cities[raid.target],before=city.levy;
+    resolve(w,i,raid.key,0,[1,2]);
+    assert.ok(city.levy<before && city.owner===raid.foe);
+    for (let n=0;n<20;n++) {
+      if(n%5===0) {
+        const stamp=w.clock;
+        assert.equal(recruit(w,i,{city:i*2,item:"spearmen"},stamp),null);
+        grow(w,stamp+SHIFT);
+      }
+      const next=muster(w,i,orders(w,i)[0].key,"field-"+(n+2));
+      assert.equal(next.kind==="defend",w.rulers[i].turn%3===0);
+      assert.ok(resolve(w,i,next.key,next.kind==="defend"?1:0,[12,30]));
+      for (const [j,r] of w.rulers.entries()) assert.ok(lands(w,j).some(c=>c.capital&&c===w.cities[j*2]),r.name);
     }
-    assert.ok(finished(w)); assert.equal(lands(w,i).length,win?6:0);
-    assert.deepEqual(orders(w),[]);
   }
-  const w=found(0,1,"other");
-  const raid=muster(w,orders(w).find(m=>m.kind==="raid").key);
-  const target=w.cities[raid.target], before=target.levy;
-  resolve(w,raid.key,0,[1,2]); assert.ok(target.levy<before && target.owner===raid.foe);
-  const order=muster(w,orders(w)[0].key);
-  let stored=JSON.stringify(w);
-  globalThis.localStorage={getItem:()=>stored,setItem:(_,v)=>stored=v};
-  const rec={outcome:{winner:0},cas:[{dead:10,captured:2},{dead:4,captured:0}]};
-  assert.ok(reportMission(order,rec)); assert.equal(reportMission(order,rec),false);
-  assert.equal(JSON.parse(stored).log[0].dead,12);
-  delete globalThis.localStorage;
 });
 
-test("Stane Ford, attacks, raids and defences deploy and reach a verdict through the battle engine", async () => {
+test("a second battle at a captured town cannot overwrite its new owner",()=>{
+  const w=found(roster,100);
+  const a=muster(w,0,orders(w,0).find(m=>m.foe===2).key,"a");
+  const b=muster(w,4,orders(w,4).find(m=>m.target===5).key,"b");
+  assert.equal(a.target,b.target);
+  assert.ok(resolve(w,0,a.key,0,[2,2]));
+  const cities=structuredClone(w.cities);
+  assert.ok(resolve(w,4,b.key,0,[5,8]));
+  assert.deepEqual(w.cities,cities);
+  assert.equal(w.cities[b.target].owner,0);
+  assert.equal(w.rulers[4].active,null);
+});
+
+test("only the authenticated original owner can see, start, resume or report their missions",async t=>{
+  const f=await fixture();
+  t.after(()=>f.close());
+  async function api(i,action,body={},status=200) {
+    const response=await fetch(f.origin+"/kingdoms/"+action,{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({s:session(i),...body})});
+    const data=await response.json();
+    assert.equal(response.status,status,JSON.stringify(data).slice(0,100));
+    assert.ok(!JSON.stringify(data).includes("internal-id-"));
+    return data;
+  }
+  await api(8,"state",{},401);
+  await api(1,"state",{player:0},400);
+  await api(2,"reset",{},404);
+  for(let i=0;i<6;i++) {
+    const w=await api(i,"battles");
+    assert.equal(w.player,i);
+    assert.deepEqual(w.crowns,roster.map(({name,banner})=>({name,banner})));
+    assert.ok(w.missions.every(m=>m.player===i));
+    assert.ok(w.cities.filter(c=>c.owner!==i).every(c=>!("levy" in c)));
+  }
+  assert.equal((await api(0,"state")).missions,undefined);
+  await api(0,"manage",{city:0,item:"spearmen",sequence:0},400);
+  await api(0,"recruit",{city:0,item:"bastion",sequence:0},400);
+  await api(0,"muster",{key:"0-1-attack-1-3-0",troops:{spearmen:60}},409);
+  await api(0,"muster",{key:"0-1-raid-1-2-0",troops:{spearmen:60}},409);
+  const m=(await api(0,"battles")).missions[0];
+  await api(1,"muster",{key:m.key},409);
+  const {key}=await api(0,"muster",{key:m.key,troops:{spearmen:60}});
+  await api(1,"active",{key},409);
+  await api(1,"muster",{key},409);
+  assert.equal((await api(1,"state")).active,false);
+  f.reopen();
+  assert.equal((await api(0,"active",{key})).mission.key,key);
+  const win={key,winner:0,how:"taken",losses:[12,4]};
+  await api(1,"result",win,409);
+  await api(0,"result",{...win,player:1},400);
+  await api(0,"result",{...win,losses:[-1,30000]},400);
+  await api(0,"result",win);
+  f.reopen();
+  await api(0,"result",win);
+  const w=await api(0,"state"),other=await api(1,"state");
+  assert.equal(w.turn,2);assert.equal(w.latest.dead,12);
+  assert.equal(other.cities[m.target].owner,0);
+  assert.equal(other.turn,1);assert.equal(other.latest,null);
+  f.players[0].id="replacement";
+  await api(0,"state",{},403);
+});
+
+test("Stane Ford and raids deploy and reach a verdict through the battle engine", async () => {
   const objects=JSON.parse(await file("maps/vale/objects.json"));
-  for (const kind of ["ford","attack","raid","defend"]) {
-    const war=found(0,0,"test");
-    if (kind==="defend") war.turn=3;
-    const cfg=kind==="ford"?fordConfig(places):missionConfig(orders(war).find(m=>m.kind===kind), places);
+  for (const kind of ["ford","raid"]) {
+    const war=found(roster,0);
+    const cfg=kind==="ford"?fordConfig(places):missionConfig(orders(war,0).find(m=>m.kind===kind), places);
     prepareField(map,cfg);
     const w=createWorld({map,terrain:TERRAIN,seed:1}), V=makeVision(map);
+    w.fieldcraft=true;
     V.every=10;
     w.obstacles=makeObstacles(); loadVegetation(w.obstacles,map.vegetation);
     w.features=featuresFromMapData(objects,map.vegetation);
@@ -185,4 +254,426 @@ test("Ranked waits for confirmation and retries the same result only once per cl
   assert.doesNotMatch(box.innerHTML,/Retry result/);
   await reportResult(cfg,0,0,null);
   assert.equal(calls.length,2);
+});
+
+import { trials, inspect, intercept, resolveTrial } from "../js/sim/trials.js";
+import { makeMap } from "../js/sim/map.js";
+import { addUnit, issueOrder } from "../js/sim/world.js";
+import { eligible, settle, inCover } from "../js/sim/fieldcraft.js";
+import { fire, flightTick, setFireMode } from "../js/sim/ballistics.js";
+import { commandBattle } from "../js/sim/commander-ai.js";
+
+test("six fieldcraft puzzles have eight unambiguous orders, including a skyline visible only when standing",()=>{
+  const answers = [];
+  for (const q of trials) for(const [i,s] of q.steps.entries()) {
+    const solutions=q.posts.flatMap((p,j)=>s.moves.filter(m=>resolveTrial(q,i,p,m).ok).map(m=>"ABC"[j]+m));
+    assert.equal(solutions.length,1,q.name);
+    answers.push(solutions[0]);
+  }
+  assert.deepEqual(answers,["Bfire","Cambush","Aprone","Bambush","Cprone","Bfire","Bambush","Cfire"]);
+  const view=inspect(trials[2],trials[2].posts[0]);
+  assert.ok(view.seen && !view.low);
+  const [,y]=intercept(trials[2],trials[2].posts[0],"prone");
+  assert.ok(y>150 && y<200);
+  assert.equal(intercept(trials[0],trials[0].posts[1],"fire"),null);
+  assert.ok(intercept(trials[0],trials[0].posts[0],"fire"));
+});
+
+function exercise() {
+  const res=257, map=makeMap({size:256,res,height:new Float32Array(res*res)});
+  map.surfaceAt=(x,y)=>Math.hypot(x-120,y-128)<10?"wood":"grass";
+  const w=createWorld({map,terrain:{wood:{concealment:{standing:0.72}},grass:{concealment:{standing:0}}},seed:1337,nav:true});
+  w.fieldcraft=true;
+  w.systems.push(combatSystem);
+  return w;
+}
+const company=(w,team,arm,x,count=1)=>addUnit(w,{team,arm,x,y:128,count,facing:team?Math.PI:0});
+test("a concealed company is lost to the general, automatic fire and aimed volleys until contact",()=>{
+  const w=exercise(), spear=company(w,0,"spearmen",120,9), bows=company(w,1,"archers",198,6);
+  assert.ok(inCover(w,spear)); assert.ok(settle(w,spear,"ambush"));
+  const cmd={team:1,units:new Set([bows.id]),seen:new Map([[spear.id,{id:spear.id,live:spear}]])};
+  commandBattle(w,cmd); assert.equal(cmd.seen.size,0);
+  for(let i=0;i<35;i++)step(w);
+  assert.equal(w.cs.stats.arrows,0);
+  setFireMode(w,bows,"volley",{unit:spear.id});
+  for(let i=0;i<40;i++)step(w);
+  assert.equal(w.cs.stats.arrows,0);
+  assert.equal(spear.stance,"ambush");
+  company(w,1,"spearmen",140);
+  step(w);
+  assert.equal(spear.stance,null);
+  assert.equal(spear.order.kind,"assault");
+  assert.ok(spear.sprung);
+});
+test("a grove must cover most soldiers and mobile or mounted troops cannot vanish",()=>{
+  const w=exercise(), spear=company(w,0,"spearmen",120,12);
+  for (const i of spear.members.slice(0,6)) w.S.x[i]=149;
+  assert.equal(settle(w,spear,"ambush"),false);
+  for(const arm of ["knights","tank","mortar","villager"]) assert.equal(eligible(company(w,0,arm,200)),false);
+  issueOrder(w,[spear.id],{kind:"ambush",x:146,y:128});
+  step(w); assert.ok(!spear.stance);
+  for(let i=0;i<300;i++)step(w);
+  assert.ok(!spear.stance); assert.equal(spear.order.kind,"hold");
+});
+test("prone riflemen break a cached sight line, hold fire, rise on a new order, and never count as wounded",()=>{
+  const w=exercise(), u=company(w,0,"riflemen",120,5), v=company(w,1,"riflemen",200,5);
+  for(let y=0;y<=256;y++)w.map.height[y*257+140]=1.3;
+  step(w); assert.equal(v.c.mtgt,u);
+  issueOrder(w,[u.id],{kind:"prone",x:120,y:128,immediate:true});
+  for(let i=0;i<4;i++)step(w);
+  assert.equal(u.stance,"prone"); assert.equal(v.c.mtgt,null);
+  const n=w.cs.stats.arrows;
+  for(let i=0;i<45;i++) step(w);
+  assert.equal(w.cs.stats.arrows,n);
+  assert.ok(u.members.every(i=>w.S.posture[i]===0));
+  issueOrder(w,[u.id],{kind:"hold",x:120,y:128,immediate:true}); step(w);
+  assert.ok(!u.stance);
+  for(let i=0;i<30;i++)step(w);
+  assert.ok(w.cs.stats.arrows>n);
+});
+test("the first body on a shot's path intercepts it, unless the round clears prone infantry",()=>{
+  for(const low of [false,true]){
+    const w=exercise(), front=company(w,1,"spearmen",117), back=company(w,1,"spearmen",119);
+    step(w);
+    if(low)assert.ok(settle(w,front,"prone"));
+    for(const u of [front,back]) { w.S.x[u.members[0]]=u.ax; w.S.y[u.members[0]]=128; }
+    w.cs.flights.push({x0:10,y0:128,x:120,y:128,ux:1,uy:0,tI:0,key:"longbow",ang:0.36,by:-1,team:0,E:0,R:110});
+    flightTick(w,w.cs);
+    assert.equal(w.events.find(e=>e.kind==="arrow").hit,(low?back:front).members[0]);
+  }
+});
+test("archers hold fire on the march, wait for the rear files, and spring a ranged ambush at 55 m",()=>{
+  const w=exercise(), u=company(w,0,"archers",89,12);
+  company(w,1,"spearmen",180,5);
+  issueOrder(w,[u.id],{kind:"ambush",x:120,y:128,player:true});
+  step(w);
+  assert.ok(u.moving && !u.stance);
+  for (let t=0;t<600 && !u.stance;t++) step(w);
+  assert.equal(u.stance,"ambush");
+  assert.equal(w.cs.stats.arrows,0);
+  company(w,1,"spearmen",174,4);
+  for (let t=0;t<10;t++) step(w);
+  assert.ok(u.sprung && !u.stance);
+  assert.ok(w.cs.stats.arrows>0);
+
+  const v=company(w,0,"spearmen",120,8);
+  for(const id of v.members) w.S.x[id]=109;
+  issueOrder(w,[v.id],{immediate:true,kind:"ambush",x:120,y:128});
+  step(w);
+  assert.ok(!v.stance && v.coverWait>0);
+  for (let i=0;i<40 && !v.stance;i++) step(w);
+  assert.equal(v.stance,"ambush");
+  issueOrder(w,[v.id],{immediate:true,kind:"move",x:97,y:128});
+  step(w);
+  assert.ok(!v.stance && v.moving);
+});
+
+test("flat rifle fire beyond aimed range clears a low target more often",()=>{
+  const shots=low=>{
+    const w=exercise(), a=company(w,0,"riflemen",60), b=company(w,1,"spearmen",150);
+    a.holdFire=true;
+    if (low) assert.ok(settle(w,b,"prone"));
+    step(w);
+    const shooter=a.members[0], target=b.members[0];
+    // Generate identical shots for each posture. Disable injury so the target stays in place.
+    for (let i=0;i<1000;i++) {
+      w.S.ammo[shooter]=1;
+      assert.ok(fire(w,w.cs,shooter,"rifle",w.S.x[target],w.S.y[target],0,0,target));
+    }
+    for (const f of w.cs.flights) { f.tI=0; f.E=0; }
+    flightTick(w,w.cs);
+    return w.events.filter(e=>e.kind==="arrow" && e.hit===target).length;
+  };
+  const up=shots(false), down=shots(true);
+  assert.ok(down>0 && down<up/2, `standing ${up}, prone ${down}`);
+});
+
+test("physical districts use the same gates, towers and castle for defence and attack",async()=>{
+  const war=found(roster,0);
+  const town=war.cities[5];
+  Object.assign(town.build,{walls:2,hall:3,bows:2,barracks:3,gate:2,workshop:2,mill:2,stores:2,market:2});
+  war.rulers[0].machines={ram:2,trebuchet:2,siege_tower:1,mangonel:0};
+  war.rulers[2].turn=3;
+  const m=muster(war,0,orders(war,0)[0].key,"field",{troops:{spearmen:76,archers:30},engines:{ram:1,trebuchet:1}});
+  const d=muster(war,2,orders(war,2)[0].key,"hold");
+  const visit={...d,kind:"visit",own:[],enemy:[],train:{}};
+  assert.throws(()=>townSiege(visit),/battle order/);
+  const sites=[];
+  for(const next of [m,d]){
+    const w=createWorld({map,terrain:TERRAIN,seed:1234});
+    w.obstacles=makeObstacles(); loadVegetation(w.obstacles,map.vegetation);
+    w.features=featuresFromMapData(JSON.parse(await file("maps/vale/objects.json")),map.vegetation);
+    ensureSiege(w);
+    w.systems.push(combatSystem,legendSystem,obstacleSystem,siegeSystem);
+    makeTown(w,0,820,800,[],{prebuilt:false}); makeTown(w,1,3300,3250,[],{prebuilt:false});
+    const cfg=townSiege(next),G=setupSiegeRun(w,cfg,{PLAYER:0,places,castleApi});
+    buildDistricts(w,G,next);
+    assert.equal(cfg.castle,"concentric");assert.ok(G.castle.real);
+    assert.ok(G.castle.sections.length>10);
+    assert.ok(G.castle.gates[0].reinforcement>1);
+    assert.equal(G.districts.filter(b=>b.kind==="watchtower").length,4);
+    assert.ok(G.districts.some(b=>b.kind==="siege_workshop"));
+    assert.ok(G.districts.every(b=>b.team===G.def&&b.progress===1&&!map.water(b.x,b.y)));
+    sites.push(G.districts.map(b=>[b.kind,b.x,b.y]));
+
+    if(next===m){
+      assert.deepEqual(G.train.map(e=>e.kind).sort(),["ram","trebuchet"]);
+      assert.equal(startWork(w,G,"ram"),null);
+      assert.equal(G.expedition.length,106);
+    }
+    for(let tick=0;tick<20;tick++)step(w);
+    passDays(w,G,2);
+    if(next===m){
+      const inside=G.expedition.slice(0,12).map(([id])=>id);
+      for(const u of G.units[G.def])for(const id of u.members)w.S.x[id]=G.castle.x+200;
+      for(const id of inside){w.S.x[id]=G.castle.x;w.S.y[id]=G.castle.y;}
+      assert.equal(occupation(w,G).attackers,12);
+      w.time+=5;
+      assert.equal(occupation(w,G).elapsed,5);
+      for(const id of inside.slice(0,5))w.S.x[id]+=200;
+      assert.equal(occupation(w,G).elapsed,0);
+      for(const id of inside)w.S.x[id]=G.castle.x;
+      occupation(w,G);w.time+=11;
+      G.train[0].state="burnt";
+      w.tick=10;step(w);step(w);
+      assert.equal(G.outcome?.how,"taken");assert.match(G.outcome.why,/courtyard/);
+      assert.deepEqual(siegeReport(w,G).lostEngines,{trebuchet:1});
+    }
+  }
+  assert.deepEqual(sites[0],sites[1]);
+});
+
+test("original orders, city ownership and economy survive upgrading a save exactly once",()=>{
+  const active={key:"old-field",kind:"attack",turn:4,target:1,foe:4,revision:1,
+    own:[["spearmen",100]],enemy:[["archers",12]],title:"Take Westford"};
+  const w={version:2,clock:100,rulers:roster.map((p,i)=>({...p,log:[],active:i?null:active,turn:4})),
+    cities:found(roster,0).cities.slice(0,12).map(c=>({...c,level:5,grain:60}))};
+  w.cities[1].revision=1;w.cities[1].owner=4;
+  upgradeWorld(w,200);
+  assert.equal(w.cities[1].owner,4);
+  assert.equal(w.cities[1].build.walls,1);
+  assert.equal(w.rulers[0].active,active);
+  const army=structuredClone(w.rulers[0].army);
+  assert.ok(resolve(w,0,active.key,0,[4,2]));
+  assert.deepEqual(w.rulers[0].army,army);
+  assert.equal(w.cities[1].owner,0);
+  const copy=structuredClone(w);
+  assert.deepEqual(upgradeWorld(w,400),copy);
+});
+
+test("training and equipment use the owner's resources, real time and town queue",()=>{
+  const w=found(roster,0), me=w.rulers[0], home=w.cities[0], frontier=w.cities[1];
+  const order=(item,city=0)=>recruit(w,0,{item,city},0);
+  assert.ok(order("mill",2)); assert.ok(order("trebuchet"));assert.ok(order("knights"));
+  assert.equal(manage(w,0,{item:"timber",city:1}),null);
+  assert.equal(home.focus,"mixed");
+  assert.equal(output(frontier).timber,39);
+  assert.ok(order("workshop"));home.build.workshop=2;
+  assert.equal(order("trebuchet"),null);
+  assert.equal(order("spearmen"),null);
+  assert.equal(me.stock.gold,330);assert.equal(me.stock.timber,260);
+  assert.ok(order("hall"));
+  assert.ok(order("walls",1));
+  assert.equal(me.machines.trebuchet,0);
+  grow(w,71999);assert.equal(me.machines.trebuchet,0);
+  grow(w,72000);assert.equal(me.machines.trebuchet,1);
+  assert.equal(me.army.spearmen,128);
+  grow(w,92000);assert.equal(me.army.spearmen,160);
+  grow(w,SHIFT);assert.equal(me.machines.trebuchet,1);
+  assert.equal(home.queue.length,0);
+});
+test("expedition accounting rejects invalid units, reserves the chosen force and returns the survivors",async t=>{
+  const f=await fixture();t.after(()=>f.close());
+  const api=async(action,body={},status=200,i=0)=>{
+    const res=await fetch(f.origin+"/kingdoms/"+action,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({s:session(i),...body})});
+    assert.equal(res.status,status);return res.json();
+  };
+  const w=await api("battles");
+  const order={city:0,item:"sentries",sequence:w.sequence};
+  await api("manage",order,400,1);
+  const after=await api("manage",order);
+  assert.deepEqual(after.stock,w.stock);
+  await api("manage",order,409);
+  assert.equal((await api("state",{},200,1)).cities[0].queue,undefined);
+  const k=w.missions[0].key;
+  for(const troops of [{spearmen:-2},{archers:40.2},{spearmen:129},{knights:1},{archers:19},{spearmen:22,mage:3}])
+    await api("muster",{key:k,troops},409);
+  const send={key:k,troops:{spearmen:50,archers:20}};
+  await api("muster",{...send,engines:{trebuchet:1}},409);
+  const {key}=await api("muster",send);
+  await api("muster",send,409);
+  await api("cancelLegacy",{key},409);
+  f.reopen();
+  assert.equal((await api("state")).army.spearmen,78);
+  const report={key,winner:0,losses:[6,7],fallen:{spearmen:1,archers:5}};
+  await api("result",report,400);
+  await api("result",{...report,how:"abandoned"},400);
+  await api("result",{...report,how:"taken",fallen:{archers:25}},400);
+  await api("result",{...report,how:"taken",lostEngines:{ram:1}},400);
+  await api("result",{...report,how:"taken"});
+  await api("result",{...report,how:"taken"});
+  const end=await api("state");
+  assert.equal(end.army.archers,51);assert.equal(end.army.spearmen,127);
+  assert.equal(end.cities[5].owner,0);
+});
+
+test("a captured town refunds pending orders and a competing expedition gets its reserves back",()=>{
+  const w=found(roster,0), gold=w.rulers[2].stock.gold;
+  assert.equal(recruit(w,2,{city:5,item:"spearmen"},0),null);
+  const a=muster(w,0,orders(w,0)[0].key,"a");
+  const b=muster(w,4,orders(w,4).find(m=>m.target===5).key,"b");
+  resolve(w,0,a.key,0,[11,5]);
+  assert.equal(w.rulers[2].stock.gold,gold);
+  assert.equal(w.cities[5].queue.length,0);
+  assert.ok(manage(w,2,{city:5,item:"farms"},1));
+  resolve(w,4,b.key,0,[30,0]);
+  assert.equal(w.rulers[4].army.spearmen,128);
+});
+
+test("a pre-animation save can spawn a villager and track new shots",async()=>{
+  const {releaseTimes}=await import("../js/sim/soldiers.js");
+  const w=createWorld({map,terrain:TERRAIN,seed:1234});
+  delete w.S.lastRelease;
+  makeTown(w,0,820,800,[],{prebuilt:false});
+  assert.ok(w.S.n>0);assert.equal(w.S.lastRelease.length,w.S.cap);
+  assert.equal(w.S.lastRelease[0],-100);
+  releaseTimes(w.S)[0]=8;
+  assert.equal(releaseTimes(w.S)[0],8);
+});
+
+test("only direct roads permit attacks, raids and defensive orders, even with a stale map",()=>{
+  const w=found(roster,0);
+  for(const [a,b] of ROADS)assert.ok(w.cities[a]&&w.cities[b]);
+  for(let p=0;p<6;p++) {
+    w.rulers[p].turn=3;
+    for(const m of orders(w,p)) {
+      assert.ok(ROADS.some(([a,b])=>[a,b].includes(m.from)&&[a,b].includes(m.target)));
+      assert.equal(w.cities[m.from].owner,m.kind==="defend"?m.foe:p);
+    }
+  }
+  w.rulers[0].turn=1;
+  assert.deepEqual(orders(w,0).filter(m=>m.kind==="raid").map(m=>m.target),[5,9,10]);
+  assert.equal(approach(w,0,9),1);assert.ok(!canMarch(w,0,3));
+  assert.equal(muster(w,0,"0-1-attack-1-3-0","bad"),null);
+  const old=orders(w,0)[0];
+  w.cities[1].owner=2;
+  assert.equal(muster(w,0,old.key,"old"),null);
+  assert.deepEqual(orders(w,0).map(m=>m.target),[1,24,27,1]);
+  w.cities[1].owner=0;
+  const k=muster(w,0,old.key,"capture");
+  resolve(w,0,k.key,0,[0,0]);
+  assert.ok(canMarch(w,0,4)&&canMarch(w,0,8));
+  assert.ok(!orders(w,0).some(m=>m.kind==="attack"&&m.target===4));
+  const r=w.rulers[0], before=structuredClone(r);
+  muster(w,0,orders(w,0).find(m=>m.target===4).key,"return");
+  w.cities[5].owner=2;grow(w,1);grow(w,2);
+  assert.deepEqual(r.army,before.army);assert.deepEqual(r.stock,before.stock);assert.equal(r.active,null);
+});
+test("autonomous towns pursue their paths offline without spending army reserves",()=>{
+  const w=found(roster,0),c=w.cities[1],r=w.rulers[0];
+  const act=item=>manage(w,0,{city:1,item});
+  assert.ok(act("hall"));assert.ok(act("ram"));assert.ok(act("attack"));
+  assert.equal(act("crafts"),null);assert.equal(project(c).id,"workshop");
+  grow(w,SHIFT);
+  assert.equal(project(c).done,1);
+  assert.equal(act("bastion"),null);
+  assert.equal(act("invest"),null);
+  assert.equal(preview(c)[0].id,"walls");
+  grow(w,SHIFT*3);
+  assert.equal(c.build.walls,1);assert.equal(project(c).id,"workshop");
+  assert.equal(project(c).done,1);
+  const mirror=structuredClone(w);
+  grow(w,SHIFT*250);
+  for(let i=4;i<=250;i++)grow(mirror,SHIFT*i);
+  assert.deepEqual(mirror,w);
+  assert.equal(c.build.workshop,2);assert.equal(c.build.barracks,3);
+  assert.equal(c.build.walls,2);assert.equal(c.build.bows,2);assert.equal(c.build.hall,3);
+  assert.equal(project(c),null);assert.ok(r.stock.gold>=520);
+  assert.equal(act("guilds"),null);assert.equal(project(c).id,"market");
+});
+
+test("36 distinct sites, six protected capitals and a route to every industry",()=>{
+  const w=found(roster,0);
+  assert.equal(w.cities.length,36);
+  assert.equal(new Set(w.cities.map(c=>c.name)).size,36);
+  assert.equal(lands(w,FREE).length,24);
+  const sites=new Set();
+  for(const [target,town] of w.cities.entries()){
+    const {site}=townSiege({site:settlement(town),target,kind:"attack",own:[]});
+    assert.ok(map.water(site.x,site.y)<.04,town.name);
+    sites.add(site.x+","+site.y);
+  }
+  assert.equal(sites.size,36);
+  for(let p=0;p<6;p++){
+    for(const k of Object.keys(BONUS)){
+      const routes=supplyRoutes(w,p,k);
+      assert.ok(routes.length,k);
+      if(k==="iron"||k==="horses")assert.equal(routes[0].length,2);
+      let previous=0;
+      for(const path of routes){
+        assert.ok(previous<=path.length);
+        previous=path.length;
+        assert.equal(w.cities[path[0]].owner,p);
+        assert.equal(w.cities[path.at(-1)].resource,k);
+        assert.ok(orders(w,p).some(m=>m.kind==="attack"&&m.target===path[1]));
+        for(const [i,dest] of path.entries())if(i){
+          assert.ok(!w.cities[dest].capital);
+          assert.ok(ROADS.some(e=>e.includes(path[i-1])&&e.includes(dest)));
+        }
+      }
+    }
+    assert.ok(orders(w,p).every(m=>m.foe!==FREE||m.kind==="attack"));
+  }
+});
+
+test("capturing a pasture and a mine supplies a real, paid order for knights",()=>{
+  const w=found(roster,0), r=w.rulers[0];
+  const knights=()=>recruit(w,0,{city:0,item:"knights"},w.clock);
+  w.cities[0].build.barracks=3;
+  r.stock.iron=0;
+  assert.match(knights(),/6 iron, 8 horses/);
+  grow(w,SHIFT*5);
+  assert.equal(r.stock.iron+r.stock.horses,0);
+  for(const k of ["horses","iron"]){
+    const [,target]=supplyRoutes(w,0,k)[0];
+    assert.ok(manage(w,0,{city:target,item:"guilds"}));
+    const attack=orders(w,0).find(m=>m.target===target);
+    assert.equal(attack.foe,FREE);
+    const op=muster(w,0,attack.key,k,{troops:{spearmen:40}});
+    assert.equal(op.site.resource,k);
+    assert.ok(resolve(w,0,k,0,[0,4]));
+    assert.equal(r.stock[k],BONUS[k]);
+    assert.equal(w.cities[target].owner,0);
+    assert.equal(manage(w,0,{city:target,item:"gold"}),null);
+    assert.equal(output(w.cities[target])[k],BONUS[k]);
+  }
+  assert.match(knights(),/4 horses/);
+  grow(w,w.clock+SHIFT);
+  assert.equal(knights(),null);
+  assert.equal(r.stock.horses,0);
+  assert.equal(r.stock.iron,6);
+  grow(w,w.clock+60000);
+  assert.equal(r.army.knights,8);
+});
+
+test("version 3 migration preserves reservations and refunds old three-resource queues",()=>{
+  const w=found(roster,0);
+  const pending=muster(w,0,orders(w,0)[0].key,"old");
+  assert.equal(recruit(w,2,{city:5,item:"spearmen"},0),null);
+  w.version=3; w.cities.length=12;
+  for(const stock of [...w.rulers.map(r=>r.stock),w.cities[5].queue[0].cost]){
+    delete stock.iron;delete stock.horses;
+  }
+  for(const c of w.cities)delete c.resource;
+  const saved=structuredClone(w);
+  upgradeWorld(w,2000);
+  assert.equal(w.version,4);
+  assert.deepEqual(w.rulers[0].active,saved.rulers[0].active);
+  assert.equal(w.cities.length,36);
+  assert.equal(w.clock,saved.clock);
+  assert.ok(resolve(w,0,pending.key,0,[0,1]));
+  assert.deepEqual(w.rulers[2].stock,{gold:520,grain:300,timber:390,iron:8,horses:0});
+  const copy=structuredClone(w);
+  upgradeWorld(w,3000);
+  assert.deepEqual(w,copy);
 });

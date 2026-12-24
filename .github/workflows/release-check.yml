@@ -21,13 +21,26 @@ jobs:
       - run: node --test tests/release.mjs
       - run: node scripts/stage.mjs
       - run: npm install --no-save --no-package-lock --ignore-scripts --no-fund --no-audit playwright-core@1.56.1
+      - name: Check menus and battle setup in Chrome
+        run: |
+          python3 -m http.server 8419 --bind 127.0.0.1 --directory dist >menu-server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          curl --retry 8 --retry-connrefused -fsS http://127.0.0.1:8419/HIGHGROUND/play.html >/dev/null
+          node tests/browser.mjs --launcher
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: menu-check
+          path: screens/
+          retention-days: 7
       - name: Check the staged game in Chrome
         run: |
           python3 -m http.server 8419 --bind 127.0.0.1 --directory dist >server.log 2>&1 &
           pid=$!
           trap 'kill "$pid"' EXIT
           curl --retry 8 --retry-connrefused -fsS http://127.0.0.1:8419/HIGHGROUND/play.html >/dev/null
-          node tests/browser.mjs
+          node tests/browser.mjs --fields
       - uses: actions/upload-artifact@v4
         if: always()
         with:

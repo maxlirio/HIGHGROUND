@@ -51,3 +51,11 @@ export function wireMapSelect(el, keep = ["banner", "mode", "era"]) {
   const s = el.querySelector("[data-mapsel]");
   if (s) s.addEventListener("change", () => { if (s.value !== mapId()) go(s.value, keep); });
 }
+
+// Build navigation from the page URL. The server adds a versioned base for assets.
+export function warMenuLink() {
+  const era = new URLSearchParams(location.search).get("era");
+  const url = new URL("play.html", location.href);
+  url.searchParams.set("war", era || "vale");
+  return `<a class="war-link" href="${url.pathname + url.search}">‹ Back to modes</a>`;
+}

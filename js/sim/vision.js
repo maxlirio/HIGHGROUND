@@ -79,8 +79,8 @@ function gatherEyes(w, V) {
   const wv = WEATHER[w.weather]?.visibilityM ?? 20000;
   const weatherMul = Math.min(1, wv / 1000) * (w.lightMul ?? 1) * (w.mist && w.tick < w.mist.until ? w.mist.visibility : 1);
   const done = new Set();
-  const add = (e) => { const key = e.team * 1e8 + (((e.x - ox) / 30) | 0) * 1e4 + (((e.y - oy) / 30) | 0) + (e.eye > 2 ? 0.5 : 0) + (e.range > 1000 ? 0.25 : 0); if (!done.has(key)) { done.add(key); out.push(e); } };
-  for (const id of ids) { const A = ARM_BY_ID[S.arm[id]]; add({ x: S.x[id], y: S.y[id], team: S.team[id], eye: A.mounted ? 2.5 : 1.65, range: (A.glyph === "eye" ? 1400 : 900) * weatherMul }); }
+  const add = (e) => { const key = e.team * 1e8 + (((e.x - ox) / 30) | 0) * 1e4 + (((e.y - oy) / 30) | 0) + (e.eye > 2 ? 0.5 : e.eye < 1 ? 0.125 : 0) + (e.range > 1000 ? 0.25 : 0); if (!done.has(key)) { done.add(key); out.push(e); } };
+  for (const id of ids) { const A = ARM_BY_ID[S.arm[id]]; add({ x: S.x[id], y: S.y[id], team: S.team[id], eye: A.mounted ? 2.5 : w.units.get(S.unit[id])?.stance === "prone" ? 0.42 : 1.65, range: (A.glyph === "eye" ? 1400 : 900) * weatherMul }); }
   for (const b of w.buildings || []) if (b.sight && b.progress >= 1 && !b.ruin) add({ x: b.x, y: b.y, team: b.team, eye: b.eyeH || 8, range: b.sight });
   return out;
 }
@@ -103,7 +103,7 @@ const scratch = [];
 function castEye(w, V, e, blockers, stamp, list, gen) {
   const K = keepOf(V), smoky = !!(w.fire?.cells?.length && w.fire.smoke?.size);
   const ox0 = V.ox || 0, oy0 = V.oy || 0;
-  const key = smoky ? null : `${e.team}|${((e.x - ox0) / 30) | 0}|${((e.y - oy0) / 30) | 0}|${e.eye > 2 ? 1 : 0}|${Math.round(e.range / 25)}`;
+  const key = smoky ? null : `${e.team}|${((e.x - ox0) / 30) | 0}|${((e.y - oy0) / 30) | 0}|${e.eye > 2 ? 1 : e.eye < 1 ? 2 : 0}|${Math.round(e.range / 25)}`;
   if (key) K.now.add(key);
   let hit = key && K.map.get(key);
   if (hit && (Math.abs(hit.x - e.x) > KEEP_M || Math.abs(hit.y - e.y) > KEEP_M)) hit = null; // (he has moved: cast it again)
