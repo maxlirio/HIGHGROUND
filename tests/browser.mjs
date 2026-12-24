@@ -175,7 +175,7 @@ try {
     assert.equal(await page.locator("[data-mission]").count(),2);
     assert.equal(await page.locator("[data-city='3']").getAttribute("aria-disabled"),"true");
     await page.getByText("Redbank",{exact:true}).click();
-    assert.match(await page.locator("[role=status]").innerText(),/direct road/);
+    assert.match(await page.locator(".council .dispatch[role=status]").innerText(),/direct road/);
     assert.equal(await page.locator("[data-march]").count(),0);
     await page.locator("[data-mission]").first().hover();
     await capture("war-map");
