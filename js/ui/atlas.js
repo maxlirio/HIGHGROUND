@@ -64,7 +64,7 @@ function planner(w,{goal,resource},mine,money) {
     <label>Plan for <select data-goal>${options.join("")}</select></label>
     <div class="k-needs">${need.length?need.map(k=>`<button data-resource="${k}">Find ${cost[k]-w.stock[k]} ${k} ›</button>`).join(""):"All supplies in stock"}${locked?`<small>${esc(w.cities[mine].name)} · ${locked}</small>`:""}</div>
     <div class="k-filters"><button data-resource="" aria-pressed="${!resource}">All</button>${RES.map(k=>`<button data-resource="${k}" aria-pressed="${resource===k}">${money(k,k)}</button>`).join("")}</div>
-    ${resource?`<small>${w.stock[resource]} ${resource} in stock · +${rates[resource]} every 5 min${need.includes(resource)&&rates[resource]?" · Enough in "+Math.ceil((cost[resource]-w.stock[resource])/rates[resource])+" shifts":""}</small>`:""}
+    ${resource?`<small>${w.stock[resource]} ${resource} in stock · +${rates[resource]} every 5 min${need.includes(resource)&&rates[resource]?" · Enough in "+Math.ceil((cost[resource]-w.stock[resource])/rates[resource])+" shift"+(cost[resource]-w.stock[resource]>rates[resource]?"s":""):""}</small>`:""}
   </section>`;
 }
 

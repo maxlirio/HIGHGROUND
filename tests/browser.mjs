@@ -164,7 +164,7 @@ try {
     await page.locator("[data-item=timber]").click();
     await visible("[data-item=timber][aria-pressed=true]");
     await page.locator("[data-town='0']").click();
-    await page.locator("[data-tab=army]").click();
+    await page.locator(".k-tabs [data-tab=army]").click();
     await page.locator("[data-order=knights][data-resource=horses]").click();
     await visible("[data-destination]");
     assert.equal(await page.locator("[data-city]").count(),36);
@@ -174,7 +174,7 @@ try {
     await visible("[data-march]");
     assert.match(await page.locator(".k-spoils").innerText(),/4 horses/);
     assert.match(await page.locator("[data-march]").innerText(),/Greenfold/);
-    await page.locator("[data-tab=army]").click();
+    await page.locator(".k-tabs [data-tab=army]").click();
     await page.locator("[data-group=train]").click();
     await page.locator("[data-item=ram]").click();
     await visible(".k-queue");

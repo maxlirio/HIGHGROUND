@@ -91,6 +91,7 @@ function musterView(w,m,send) {
     ${attack?`<div class="k-caption"><h4>Siege engines</h4><button data-tab="army" data-yard>Siege yard ›</button></div>
       ${Object.entries(send.engines).filter(([k])=>w.machines[k]).map(row).join("")||'<p class="hint">No engines ready. You can still use ladders, mines or a blockade.</p>'}`:""}
     <div class="k-march"><p id="strength"></p><button data-march>March to ${at.name}</button></div>
+    <button class="k-return" data-grain data-resource="grain" hidden>Find grain on the map ›</button>
     <p class="hint">Your lord and eight household troops join you. Survivors and intact engines return. The first 40 soldiers march for free.</p>
   </div></div>`;
 }
@@ -129,6 +130,17 @@ export function council(el,signal,{login,signOut}) {
     offset=next.stamp-Date.now();delete next.stamp;
     const signature=JSON.stringify(next);if(snapshot===signature)return;
     snapshot=signature;
+    if(!w) {
+      // A route can span several battles. Remember just the destination
+      // within this tab and recalculate the roads against the live map.
+      try {
+        const saved=JSON.parse(sessionStorage.getItem("hg.route."+next.player));
+        if(saved&&Object.hasOwn(KIT,saved.goal)&&RES.includes(saved.resource)) {
+          plan.resource=saved.resource;plan.goal=saved.goal;
+          plan.destination=Number.isInteger(saved.destination)?saved.destination:null;
+        }
+      }catch{}
+    }
     w=next;
     if(w.cities[mine]?.owner!==w.player)mine=w.cities.findIndex(c=>c.owner===w.player);
     if(pick) {
@@ -162,9 +174,20 @@ export function council(el,signal,{login,signOut}) {
     const issue=n<20||n>FIELD_LIMIT?`Send 20–${FIELD_LIMIT} soldiers.`:engines>ENGINE_LIMIT?"Bring up to five engines.":grain>w.stock.grain?"Short by "+(grain-w.stock.grain)+" grain. Send a smaller force.":"";
     el.querySelector("#strength").textContent=issue||`${n} soldiers${crew?" + "+crew+" crew":""} · ${sum(w.army)-n} in reserve · ${grain} grain`;
     el.querySelector("[data-march]").disabled=!!issue;
+    el.querySelector("[data-grain]").hidden=grain<=w.stock.grain;
   }
   function draw() {
     const me=w.crowns[w.player], prev=w.latest, rates=income(w);
+    if(tab==="war"&&w.missions&&!w.active){
+      const key="hg.route."+w.player;
+      if(plan.destination!==null&&w.cities[plan.destination]?.owner===w.player) {
+        plan.destination=null;plan.resource=shortages(w.stock,offer(w.cities[mine],plan.goal).cost)[0]||"";
+      }
+      try {
+        if(plan.resource)sessionStorage.setItem(key,JSON.stringify(plan));
+        else sessionStorage.removeItem(key);
+      }catch{}
+    }
     const keep=el.querySelector(".k-deals")?.scrollTop||0;
     el.innerHTML=`<section class="council"><header class="k-head">${crest(me,43)}
       <div><small>Turn ${w.turn} · ${w.cities.filter(c=>c.owner===w.player).length} / ${w.cities.length} towns</small><h2>Kingdom of ${esc(me.name)}</h2></div>
