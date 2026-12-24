@@ -265,8 +265,15 @@ export function siegeUI(w, G, deps) {
     const cnt = (k) => engs.filter((e) => e.kind === k), rdy = (k) => cnt(k).filter((e) => e.state === "ready").length;
     const mines = st.mines.filter((m) => m.known);
     const btn = (k, label, hint = "", dis = false, x = "") => `<button data-act="${k}" ${x} title="${hint}" ${dis ? "disabled" : ""}>${label}</button>`;
+    const hold=G.control;
+    const control=G.cfg.town&&!G.outcome?`<div class="sg-control">
+      <b>Courtyard · ${Math.min(SW.OCCUPY_SECONDS,Math.floor(hold?.elapsed||0))} / ${SW.OCCUPY_SECONDS}s</b>
+      <span>${hold?.attackers||0} inside vs ${hold?.defenders||0} guards</span>
+      <progress value="${hold?.elapsed||0}" max="${SW.OCCUPY_SECONDS}"></progress>
+      ${me==="attack"?"Get at least 8 fighters inside the walls. Outnumber the defenders for 10 seconds, or blockade the town.":"Break their lead inside the walls before the courtyard falls."}
+    </div>`:"";
     const clock = `<div class="sgp-sec"><div class="sgp-h">The clock <small>${dayStr(day)} · 1 real minute = 1½ days</small></div>
-      <div class="sgp-row">${btn("w1", "Wait a day", "let a day pass: the engines work, the miners dig, the garrison eats", !!fight)}${btn("w5", "Wait 5 days", "", !!fight)}
+      <div class="sgp-row">${G.cfg.town&&me==="attack"?btn("blockade","Blockade","Maintain the investment until the garrison yields, help arrives or fighting starts",!!fight):""}${btn("w1", "Wait a day", "let a day pass: the engines work, the miners dig, the garrison eats", !!fight)}${btn("w5", "Wait 5 days", "", !!fight)}
       ${me === "attack" ? btn("wB", "Until a breach", "let the days pass until the wall comes down", !!fight) + btn("wM", "Until the mine", "until the mine is sprung (or lost)", !!fight || !st.mines.some((m) => m.state === "digging" || m.state === "chamber")) + btn("wE", "Until the engines", "until every engine is framed up", !!fight || !engs.some((e) => (e.state === "packed" || e.state === "assembling") && !e.info?.abandoned)) + btn("wW", "Until the works", "until the carpenters are done", !!fight || !G.works.some((q) => !q.done))
         : btn("wA", "Until they come", "let the days pass until they storm the walls", !!fight) + btn("wB", "Until a breach", "", !!fight)}</div>
       ${G.outcome ? `<div class="sgp-warn">The siege is over: ${HOW[G.outcome.how] || G.outcome.how}. <button data-act="reckon">The reckoning</button></div>` : fight ? `<div class="sgp-warn">${fight}</div>` : ""}</div>`;
@@ -298,7 +305,7 @@ export function siegeUI(w, G, deps) {
       ${st.barricades.length && me === "defend" ? `<div class="sgs-sub">Barricades</div>${st.barricades.filter((q) => q.state !== "gone").map((q) => `<div class="sgs-r"><span class="nm">${cap(q.label || "a breach")}</span><span class="st">${q.state === "up" ? `standing ${Math.round(q.hp * 100)}%` : q.state === "broken" ? "torn down" : `building ${Math.round(q.prog * 100)}% · ${q.status || ""}`}</span></div>`).join("")}` : ""}
       <div class="sgs-sub">The besiegers' train</div><div class="sgs-eng">${engLine || "none left"}</div></div>`;
     const tracker = `<div class="sg-track">${PHASES.map(([k, n], i) => `<span class="${i === phaseI ? "on" : i < phaseI ? "past" : ""}">${n}</span>`).join("")}</div>`;
-    const html = `<div class="sgp-top"><button class="sgp-fold" data-fold title="Fold the panel away">${open.fold ? "▸" : "▾"}</button><div class="lg-kicker">${me === "attack" ? "You besiege" : "You hold"} · ${dayStr(day)}</div>${tracker}</div>${clock}
+    const html = `<div class="sgp-top"><button class="sgp-fold" data-fold title="Fold the panel away">${open.fold ? "▸" : "▾"}</button><div class="lg-kicker">${me === "attack" ? "You besiege" : "You hold"} · ${dayStr(day)}</div>${tracker}</div>${control}${clock}
       <details class="sgp-d" ${open.orders ? "open" : ""} data-open="orders"><summary>Orders</summary>${orders}</details>
       <details class="sgp-d" ${open.status ? "open" : ""} data-open="status"><summary>The castle</summary>${status}</details>`;
     if (html === lastHtml) return; lastHtml = html;
@@ -315,6 +322,7 @@ export function siegeUI(w, G, deps) {
     panel.querySelectorAll("[data-act]").forEach((b) => b.onclick = () => {
       const k = b.dataset.act;
       if (k === "reckon") return G.reckoning();
+      if (k === "blockade") return wait(60,null,"Blockade the town until it yields or help arrives");
       if (k === "w1") return wait(1, null, "A day of work in the lines");
       if (k === "w5") return wait(5, null, "Five days");
       if (k === "wB") return wait(60, "breach", "Until the wall comes down");

@@ -65,7 +65,7 @@ function answerIfAI(w, G) {
   const T = G.terms; if (!T?.open) return;
   const answerer = T.from === G.att ? G.def : G.att;
   if (!G.aiOn[answerer]) return; // (the player answers: js/ui/siege-run.js)
-  if (answerer === G.def) SW.answerTerms(w, G, SW.hopeless(w, G) >= SAI.yield - 0.1);
+  if (answerer === G.def) SW.answerTerms(w, G, SW.hopeless(w, G) >= (G.cfg.town ? 0.44 : SAI.yield - 0.1));
   else SW.answerTerms(w, G, true); // a castle yielded is a castle won
 }
 

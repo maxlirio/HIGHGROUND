@@ -63,10 +63,8 @@ body.sgpick #view { cursor: crosshair !important; }
 /* the chronicle stays clear of the View panel above it (both on the right; the panel is ~500 px tall) */
 body.siege-mode #chron { max-height: max(120px, min(34vh, calc(100vh - 580px))); }
 
-#battlebar.town-points { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; padding:8px; pointer-events:auto; }
-.town-points b { font:600 19px var(--display); color:var(--gold); margin-right:12px; }
-.town-visit #siegebar { display:none; }
-
-.town-visit #topbar button,.town-visit #labels,.town-visit #chron { display:none !important; }
-.town-visit #battlebar.town-points { position:absolute; left:50%; transform:translateX(-50%); right:auto; max-width:62vw; width:max-content; }
-@media(max-width:850px) { .town-visit #battlebar.town-points { top:auto; bottom:12px; max-width:92vw; } }
+.sg-control { padding:8px 10px; font:13px/1.35 var(--ui); color:var(--ink); border:1px solid #ab884985; background:#162123; }
+.sg-control b { color:var(--gold); }
+.sg-control span { float:right; font-size:12px; }
+.sg-control progress { width:100%; height:7px; display:block; margin:6px 0; accent-color:var(--gold); }
+#siegepanel [data-act=blockade] { color:var(--gold); border-color:var(--gold); }

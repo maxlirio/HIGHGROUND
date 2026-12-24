@@ -7,7 +7,10 @@
 <script>
   // Keep old bookmarks useful. Campaign now has its own explicit mode.
   const route = new URLSearchParams(location.search);
-  if (route.has("realm") || route.get("mode") === "kingdom") location.replace("./play.html?kingdom");
+  if (route.has("visit") || route.has("realm") || route.has("kingdom") || route.get("mode") === "kingdom") {
+    const town=route.get("visit");
+    location.replace("./play.html?kingdom"+(town && /^\d+$/.test(town)?"&town="+town:""));
+  }
   else if (!location.search) location.replace("./play.html");
   if (["march", "ardennes"].includes(route.get("era"))) document.documentElement.dataset.land = route.get("era");
 </script>

@@ -1,3 +1,5 @@
+import {civilise,preference,project,shifts,build} from "./city.js";
+import {approach,canMarch,neighbours} from "./frontier.js";
 // One shared map. The host advances production from its clock and reserves an
 // expedition before issuing a battle ID. Only its owner can change the orders.
 const TOWNS = ["Harrow", "Westford", "Tor Knap", "Redbank", "Crake Gill", "High Fell",
@@ -64,6 +66,7 @@ export function upgradeWorld(w,now) {
       workshop:+c.capital,walls:+(n>=5),gate:0,bows:+(n>=3),stores:0};
     c.focus="mixed"; c.queue=[];
     c.levy=Math.min(75,Math.max(30,c.levy));
+    civilise(c);
     delete c.work; delete c.level; delete c.grain;
   }
   return w;
@@ -72,6 +75,9 @@ export function output(c) {
   const b=c.build, base={gold:12+6*b.hall+12*b.market,grain:10+10*b.mill+5*b.stores,timber:10+9*b.lumber};
   if(c.focus!=="mixed") base[c.focus]+=20;
   else for(const k of RES)base[k]+=5;
+  if(c.path==="guilds")base.gold+=10;
+  if(c.path==="farms")base.grain+=10;
+  if(c.policy==="invest"&&project(c)){base.gold-=10;base.timber-=10;}
   return base;
 }
 function credit(r,c,n) {
@@ -85,54 +91,77 @@ export function grow(w,now) {
   if(ticks)w.clock+=ticks*SHIFT;
   for(const c of w.cities) {
     const r=w.rulers[c.owner];
-    if(ticks)credit(r,c,ticks);
+    let left=ticks;
+    // Income from the previous release predates the charter. Do not spend
+    // that time on upgrades the player never had a chance to choose.
+    if(!c.works) {
+      if(left)credit(r,c,left);
+      civilise(c); changed=true; left=0;
+    }
+    // Catch up a long absence in one iteration per completed project.
+    while(left>0) {
+      const job=project(c);
+      const n=job?Math.min(left,shifts(c,job)):left;
+      credit(r,c,n);
+      if(job)build(c,job,n);
+      left-=n;
+    }
     while(c.queue.length && c.queue[0].end<=now) {
       const {item}=c.queue.shift();
       (Object.hasOwn(TROOPS,item)?r.army:r.machines)[item]+=kit[item][1];
       changed=true;
     }
   }
+  // A lost border cuts off the expedition. Return the entire force once,
+  // including its marching supplies, without touching the contested town.
+  for(const [p,r] of w.rulers.entries()) {
+    const m=r.active;
+    if(m && invalidated(w,p,m)) {
+      resolve(w,p,m.key,-1,[0,0]); changed=true;
+    }
+  }
   return changed;
 }
 
 export function offer(c,item) {
-  if(Object.hasOwn(WORKS,item)) {
-    const [name,detail,gold,timber,max]=WORKS[item], rank=c.build[item], next=rank+1;
-    const locked=rank>=max?"Fully upgraded":item!=="hall"&&next>c.build.hall?"Town hall "+next+" needed":"";
-    return {name,detail,rank,locked,cost:{gold:gold*next,timber:timber*next,grain:0}};
-  }
   if(!Object.hasOwn(kit,item))return null;
   const [name,batch,gold,grain,timber,time]=kit[item];
   const engine=Object.hasOwn(MACHINES,item), facility=engine?"workshop":"barracks";
   const rank=({trebuchet:2,siege_tower:2,crossbow:2,knights:3})[item]||1;
-  const seconds=Math.round(time/(1+.25*Math.max(0,c.build[facility]-1)));
+  const seconds=Math.round(time*(c.path==="crafts"?.75:1)/(1+.25*Math.max(0,c.build[facility]-1)));
   const locked=c.build[facility]<rank?WORKS[facility][0]+" "+rank+" needed":c.queue.length>=4?"Queue full":"";
   return {name,batch,seconds,locked,cost:{gold,grain,timber}};
 }
-export function manage(w,p,{city,item},now) {
-  const r=w.rulers[p], c=w.cities[city];
-  if(!Number.isInteger(city)||!c||c.owner!==p||typeof item!=="string") return "Select a town you own.";
+function owned(w,p,city) {
+  return Number.isInteger(city)&&w.cities[city]?.owner===p?w.cities[city]:null;
+}
+export function manage(w,p,{city,item}) {
+  const c=owned(w,p,city);
+  if(!c||typeof item!=="string")return "Select a town you own.";
   if(Object.hasOwn(FOCUS,item))c.focus=item;
-  else {
-    const deal=offer(c,item);
-    if(!deal||deal.locked)return deal?.locked||"Unknown order.";
-    if(RES.some(k=>r.stock[k]<deal.cost[k]))return "Your treasury cannot cover this order.";
-    for(const k of RES)r.stock[k]-=deal.cost[k];
-    if(deal.seconds) {
-      const start=c.queue.at(-1)?.end||now;
-      c.queue.push({item,start,end:start+deal.seconds*1000,cost:deal.cost});
-    } else c.build[item]++;
-  }
+  else if(!preference(c,item))return "Choose a development path, defence or production policy.";
+  w.rulers[p].sequence++;
+  return null;
+}
+export function recruit(w,p,{city,item},now) {
+  const c=owned(w,p,city),r=w.rulers[p];
+  if(!c||typeof item!=="string")return "Select a town you own.";
+  const deal=offer(c,item);
+  if(!deal||deal.locked)return deal?.locked||"Unknown order.";
+  if(RES.some(k=>r.stock[k]<deal.cost[k]))return "Your treasury cannot cover this order.";
+  for(const k of RES)r.stock[k]-=deal.cost[k];
+  const start=c.queue.at(-1)?.end||now;
+  c.queue.push({item,start,end:start+deal.seconds*1000,cost:deal.cost});
   r.sequence++;
   return null;
 }
 
 export function garrison(c) {
   const b=c.build;
-  return [["spearmen",16+Math.floor(c.levy/5)+10*b.gate],["archers",10+12*b.bows],["menatarms",4+4*b.barracks]];
+  return [["spearmen",16+Math.floor(c.levy/5)+10*b.gate+(c.defence==="bastion"?12:0)],["archers",10+12*b.bows+(c.defence==="sentries"?8:0)],["menatarms",4+4*b.barracks]];
 }
 export function settlement(c) {
-  return {name:c.name,capital:c.capital,build:{...c.build},provision:18+15*c.build.stores,guards:garrison(c)};
+  return {name:c.name,capital:c.capital,build:{...c.build},provision:10+9*c.build.stores+(c.defence==="larder"?10:0),guards:garrison(c)};
 }
 export const FIELD_LIMIT=600;
 export const ENGINE_LIMIT=5;
@@ -142,7 +171,7 @@ export function orders(w,p) {
   const r=w.rulers[p], {turn,active}=r;
   if(active)return [active];
   const missions=[];
-  const rivals=w.rulers.map((_,i)=>i).filter(i=>i!==p);
+
   function add(kind,town,foe=town.owner) {
     const target=w.cities.indexOf(town),enemyRuler=w.rulers[foe],site=settlement(town);
     const title={attack:"Take ",raid:"Raid ",defend:"Defend "}[kind]+town.name;
@@ -150,12 +179,20 @@ export function orders(w,p) {
     const enemy=kind==="defend"?[["spearmen",130],["menatarms",48],["archers",52]]:
       kind==="raid"?[["spearmen",town.levy+24],["archers",32],["menatarms",16]]:site.guards;
     const key=[p,turn,kind,foe,target,town.revision].join("-");
-    missions.push({key,kind,site,foe,target,title,brief,own:reserve(r.army),enemy,player:p,turn,revision:town.revision,
+    missions.push({key,kind,site,foe,target,title,brief,from:approach(w,kind==="defend"?foe:p,target),own:reserve(r.army),enemy,player:p,turn,revision:town.revision,
       names:[r.name,enemyRuler.name],banners:[r.banner,enemyRuler.banner]});
   }
-  if(turn%3===0)add("defend",lands(w,p).find(c=>!c.capital)||lands(w,p)[0],rivals[(turn/3-1)%rivals.length]);
-  for(const c of w.cities)if(c.owner!==p&&!c.capital)add("attack",c);
-  for(const c of w.cities)if(c.owner!==p)add("raid",c);
+  if(turn%3===0) {
+    const fronts=lands(w,p).filter(c=>neighbours(w,w.cities.indexOf(c)).some(i=>w.cities[i].owner!==p));
+    const town=fronts.find(c=>!c.capital)||fronts[0];
+    if(town) {
+      const enemies=neighbours(w,w.cities.indexOf(town)).map(i=>w.cities[i].owner).filter(i=>i!==p);
+      add("defend",town,enemies[(turn/3-1)%enemies.length]);
+    }
+  }
+  const targets=w.cities.filter((c,i)=>canMarch(w,p,i));
+  for(const c of targets)if(!c.capital)add("attack",c);
+  for(const c of targets)add("raid",c);
   return missions;
 }
 export function muster(w,p,key,battleId,dispatch) {
@@ -177,11 +214,15 @@ export function muster(w,p,key,battleId,dispatch) {
   for(const [k,n] of Object.entries(train))r.machines[k]-=n;
   return r.active={...choice,key:battleId,own,train,grain};
 }
+function invalidated(w,p,m) {
+  const c=w.cities[m.target];
+  return c.revision!==m.revision || !canMarch(w,m.kind==="defend"?m.foe:p,m.target);
+}
 export function resolve(w,p,key,winner,casualties,lostEngines={},fallen=null) {
   const r=w.rulers[p],m=r.active;
   if(!m||m.key!==key||![0,1,-1].includes(winner))return false;
   const c=w.cities[m.target],defend=m.kind==="defend",won=winner===0,lost=winner===1;
-  const changed=c.revision!==m.revision;
+  const changed=invalidated(w,p,m);
   let news=c.name+" held.";
   if(m.site) {
     // Return survivors, never the entire army on top of unspent reserves.
@@ -194,7 +235,7 @@ export function resolve(w,p,key,winner,casualties,lostEngines={},fallen=null) {
   }
   if(changed){
     r.stock.grain+=m.grain||0;
-    news="Another army took the town first. Your expedition returned intact.";
+    news="The frontier changed. Your expedition returned intact.";
   }
   else {
     c.levy=Math.max(20,c.levy-Math.floor(casualties[defend?0:1]/2));
@@ -210,7 +251,7 @@ export function resolve(w,p,key,winner,casualties,lostEngines={},fallen=null) {
     } else if(!c.capital&&((defend&&lost)||(m.kind==="attack"&&won))) {
       const prev=w.rulers[c.owner];
       for(const job of c.queue)for(const k of RES)prev.stock[k]+=job.cost[k];
-      c.queue=[]; c.focus="mixed"; c.owner=defend?m.foe:p; c.revision++;
+      c.queue=[]; c.focus="mixed"; civilise(c); c.owner=defend?m.foe:p; c.revision++;
       c.levy=Math.max(20,Math.floor(c.levy/2));
       news=c.name+" now flies the colours of "+w.rulers[c.owner].name+".";
     }

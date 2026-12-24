@@ -3,10 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { found,grow,orders,muster,resolve,upgradeWorld,manage,countCrew } from "../js/sim/kingdom.js";
+import { found,grow,orders,muster,resolve,upgradeWorld,manage,recruit,countCrew } from "../js/sim/kingdom.js";
 
 const fields={
-  state:["s"], manage:["s","city","item","sequence"], muster:["s","key","troops","engines"],
+  state:["s"], battles:["s"], recruit:["s","city","item","sequence"], manage:["s","city","item","sequence"], muster:["s","key","troops","engines"],
   active:["s","key"], cancelLegacy:["s","key"], result:["s","key","winner","losses","lostEngines","fallen","how"]
 };
 const count=army=>army.reduce((n,row)=>n+row[1],0);
@@ -44,26 +44,27 @@ export function makeKingdoms({dir, accounts, now=Date.now, seats=6}) {
     if (player<0 || accounts.ownerOf(acc.team)?.id!==acc.id)
       return failure(403,"This account has no kingdom in the original war.");
     if (Object.keys(body).some(k=>!fields[action].includes(k)) ||
-        (action!=="state" && action!=="manage" && (typeof body.key!=="string" || !body.key || body.key.length>100)))
+        (!["state","battles","manage","recruit"].includes(action) && (typeof body.key!=="string" || !body.key || body.key.length>100)))
       return failure(400,"Invalid order.");
     // The transaction has no asynchronous gap. Commit only after the file swap succeeds.
     const w=structuredClone(world), me=w.rulers[player];
     const stamp=now(),changed=grow(w,stamp);
     const commit=()=>{persist(w);world=w;};
     const stale=()=>failure(409,"Those orders are no longer active. Return to your council.");
-    if(action==="manage") {
+    if(action==="manage"||action==="recruit") {
       if(body.sequence!==me.sequence)return stale();
-      const issue=manage(w,player,body,stamp);
+      const issue=(action==="manage"?manage:recruit)(w,player,body,stamp);
       if(issue)return failure(400,issue);
     }
-    if (action==="state"||action==="manage") {
-      if (changed||action==="manage") commit();
+    if (["state","battles","manage","recruit"].includes(action)) {
+      if (changed||action==="manage"||action==="recruit") commit();
       return success({player,stamp,clock:w.clock,stock:me.stock,army:me.army,machines:me.machines,sequence:me.sequence,
         turn:me.turn,latest:me.log[0]||null,active:!!me.active,
         crowns:w.rulers.map(({name,banner})=>({name,banner})),
         cities:w.cities.map(c=>c.owner===player?c:{name:c.name,owner:c.owner,capital:c.capital}),
-        missions:orders(w,player)});
+        ...(action==="battles"?{missions:orders(w,player)}:{})});
     }
+    if (changed && world.rulers[player].active && !me.active) { commit(); return stale(); }
     if(action==="cancelLegacy") {
       if(!me.active||me.active.key!==body.key||me.active.site)return stale();
       me.active=null;

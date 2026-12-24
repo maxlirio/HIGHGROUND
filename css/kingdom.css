@@ -154,3 +154,73 @@ button.k-deal { width:100%; margin-top:8px; text-align:left; }
   .k-key { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .k-orders { max-height:none; }
 }
+
+/* The city has a model viewer and a ledger. There is no battlefield HUD. */
+main:has(#kingdom:not([hidden]) .council) { width:min(1260px,100%); }
+.civic { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(350px,1fr); gap:clamp(16px,2vw,32px); }
+.borough,.policies { min-width:0; }
+.borough { display:flex; flex-direction:column; border:1px solid #bfa06380; background:#0a141bb8; }
+.town-scene { position:relative; isolation:isolate; overflow:hidden; min-height:clamp(280px,39vh,490px); flex:1; background:center/cover url("../assets/ui/vale.webp"); }
+.town-scene::after { content:""; position:absolute; inset:0; pointer-events:none; background:linear-gradient(#0714114f,transparent 23%,transparent 64%,#081314eb),radial-gradient(ellipse,#0000 50%,#0c180f42); }
+.town-scene canvas { position:absolute; inset:0; width:100%; height:100%; cursor:grab; touch-action:pan-y; }
+.town-scene canvas:active { cursor:grabbing; }
+.model-load { position:absolute; top:44%; left:50%; transform:translate(-50%,-50%); background:#0c171be6; padding:8px 16px; color:var(--gold); white-space:nowrap; }
+.town-name,.tour-tools { position:absolute; z-index:1; bottom:14px; }
+.town-name { left:20px; pointer-events:none; text-shadow:0 1px 4px #000; }
+.town-name small,.overline { font:600 11px var(--ui); text-transform:uppercase; letter-spacing:.15em; color:#f5d598; }
+.council .town-name h3 { font:600 clamp(22px,2.4vw,36px) var(--display); }
+.tour-tools { display:flex; right:14px; gap:3px; }
+.tour-tools button { display:grid; place-items:center; background:#101b1ecc; padding:0; width:34px; height:34px; font-size:21px; color:var(--gold); }
+.tour-tools .icon { width:21px; }
+.town-yields,.work-first,.overline,.pipeline,.pipeline span,.rates { display:flex; align-items:center; gap:9px; }
+.town-yields { background:#26312c; padding:11px 18px; gap:17px; font-size:15px; font-variant-numeric:tabular-nums; }
+.town-yields>span:first-child,.work-first strong { margin-right:auto; }
+.work-ledger { padding:15px 19px 18px; }
+.overline { margin:17px 0 10px; color:var(--gold); }
+.work-ledger .overline { margin-top:0; }
+.overline .icon { width:22px; height:22px; }
+.overline small { margin-left:auto; font-size:11px; letter-spacing:.06em; color:#bddcab; }
+.work-first strong,.policy b { font:600 18px Georgia,serif; }
+.work-first time { font-variant-numeric:tabular-nums; color:var(--gold); }
+.work-ledger progress { display:block; width:100%; height:8px; margin:8px 0; accent-color:#dbb56f; }
+.next-up,.work-ledger>small { color:var(--dim); font-size:13px; }
+.pipeline { flex-wrap:wrap; gap:3px 13px; font-size:13px; color:#dfcc99; margin-top:9px; }
+.pipeline .icon { width:13px; height:16px; }
+.pipeline span { gap:4px; }
+.council button.policy { display:grid; grid-template-columns:12px 1fr auto; width:100%; gap:12px; align-items:center; margin:7px 0; border-color:#ccb67d35; background:#0c1a2099; padding:13px 14px; text-align:left; }
+.council button.policy:hover { background:#2a3738; border-color:#a58c5f; }
+.council .policy[aria-pressed=true] { border-color:#cdaa62; background:linear-gradient(100deg,#96722b45,#34443452); }
+.gem { width:10px; height:10px; border:1px solid #b8a885; transform:rotate(45deg); }
+[aria-pressed=true]>.gem { background:#fae3a8; box-shadow:0 0 0 2px #584527 inset,0 0 9px #ffda735e; }
+.policy small { display:block; font:13px/1.4 var(--ui); color:var(--dim); margin-top:4px; }
+.benefit { max-width:112px; font:600 13px/1.38 var(--ui); color:#efd396; text-align:right; }
+.defence-summary { padding:12px; font-size:14px; color:#ccd6c3; background:#3045355c; }
+.facility-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 18px; font-size:13px; }
+.facility-grid span { display:flex; justify-content:space-between; border-bottom:1px solid #ab97623f; padding:4px 0; }
+.facility-grid b { color:var(--gold); }
+.dispatch-model { min-height:235px; border:1px solid var(--edge); }
+.war-map [aria-disabled=true] { opacity:.63; cursor:not-allowed; }
+.war-map [aria-disabled=true]:hover path { stroke:#342919; }
+@media(max-width:930px) {
+  .civic { grid-template-columns:minmax(0,1fr); }
+  .town-scene { min-height:clamp(234px,52vw,400px); }
+  .policies .k-choose:first-child { position:sticky; top:0; z-index:1; background:#101c1f; }
+}
+@media(max-width:550px) {
+  .town-name { bottom:10px; left:11px; }
+  .town-name small { font-size:9px; letter-spacing:.07em; }
+  .tour-tools { bottom:10px; right:8px; gap:2px; }
+  .tour-tools button { width:29px;height:30px; }
+  .town-yields { font-size:12px; padding:9px; gap:6px; flex-wrap:wrap; }
+  .work-ledger { padding:10px; }
+  .work-first strong,.policy b { font-size:16px; }
+  .council button.policy { padding:10px; gap:8px; }
+  .policy .rates { gap:4px; font-size:12px; }
+  .benefit { max-width:88px; font-size:12px; }
+  .policies .k-choose button { font-size:12px; }
+  .k-towns { margin-bottom:10px; }
+}
+@media(max-width:365px) {
+  .policy .rates { grid-column:2/4; }
+  .tour-tools { top:8px;bottom:auto; }
+}

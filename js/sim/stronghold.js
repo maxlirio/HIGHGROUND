@@ -1,4 +1,4 @@
-// The same piece of the Vale and the same building plan for visits and sieges.
+// The same piece of the Vale and the same building plan for both sides of a siege.
 // The last coordinate is the approach to the gate in sixteenths of a turn.
 import { placeBuilding } from "./economy.js";
 import { headcount } from "./siege-war.js";
@@ -8,14 +8,14 @@ const SITES=[
 ];
 export function townSiege(m) {
   const {site:s,kind}=m, [x,y,f]=SITES[m.target], defend=kind!=="attack";
-  const visiting=kind==="visit";
+  if(kind!=="attack"&&kind!=="defend")throw Error("A siege requires a battle order.");
   // Put the expedition first so we can distinguish paid reinforcements from the town guard.
-  return {name:s.name,castleName:s.name,names:m.names, town:s,visiting,
+  return {name:s.name,castleName:s.name,names:m.names, town:s,
     site:{x,y,facing:f*Math.PI/8},castle:s.build.walls===2?"concentric":"hill",
     playerSide:defend?"defend":"attack",season:"summer",weather:"clear",provision:s.provision,
     garrison:defend?[...m.own,...s.guards]:s.guards,besiegers:defend?m.enemy:m.own,
-    train:visiting?{ladders:0}:defend?{ram:1,trebuchet:1,ladders:12}:{...m.train,ladders:12},
-    relief:!visiting && (defend||s.build.stores>0),lord:true};
+    train:defend?{ram:1,trebuchet:1,ladders:12}:{...m.train,ladders:12},
+    relief:defend||s.build.stores>0,lord:true};
 }
 
 // Forward and lateral offsets leave the gate road, ditch, paths for rams and
@@ -32,8 +32,8 @@ export function buildDistricts(w,G,m) {
     house.district=true;
     raised.push(house);
   }
-  for(const wall of C.sections) wall.thickMul=(wall.thickMul||1)*(.78+.3*b.walls);
-  for(const gate of C.gates)gate.reinforcement=1+.4*b.gate;
+  for(const wall of C.sections) wall.thickMul=(wall.thickMul||1)*(.49+.24*b.walls);
+  for(const gate of C.gates)gate.reinforcement=.6+.28*b.gate;
   plot("town_hall",-16,-98);
   plot("barracks",14,99);
   if(b.barracks>=2)plot("archery_range",-15,102);

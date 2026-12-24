@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="css/menu.css">
 <link rel="stylesheet" href="css/kingdom.css">
 <link rel="stylesheet" href="css/trials.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
 </head>
 <body>
 <div class="vista" aria-hidden="true"><div id="scenery"></div><div id="motes"></div></div>
@@ -22,7 +23,7 @@
   </header>
   <nav id="menu" aria-label="Play" hidden>
     <button class="mode featured" id="kingdoms"><i data-icon="crown"></i>
-      <span><b>Kingdoms</b><small id="resume">Build towns and lead your armies</small></span><i data-icon="next"></i>
+      <span><b>Kingdoms</b><small id="resume">Guide your cities · Lead battles</small></span><i data-icon="next"></i>
     </button>
     <button class="mode" id="learn"><i data-icon="swords"></i>
       <span><b>Quest Path</b><small id="pathLabel">6 battlefield puzzles</small></span><i data-icon="next"></i>
@@ -256,7 +257,7 @@ $("signup").addEventListener("submit", async (e) => {
 
 // Keep war selection and the council in this document. Only entering the field loads the engine.
 const GAMES = {
-  campaign: ["Campaign", "Build a town and conquer the Vale", "campaign"],
+  campaign: ["Solo campaign", "Separate sandbox · Command villagers and armies", "campaign"],
   battle: ["Pitched Battle", "Choose a field and muster two armies", "swords"],
   siege: ["Siege", "Storm a castle or hold its walls", "vale"],
   ranked: ["Ranked Battle", "Lead your army up the ladder", "ranked"],
@@ -313,7 +314,7 @@ function showWar(key) {
 async function resumeLabel() {
   $("pathLabel").textContent=pathLabel();
   const s=store.get();
-  $("resume").textContent=s?"Manage towns and lead armies":"Sign in to lead your kingdom";
+  $("resume").textContent=s?"Choose city paths and lead battles":"Sign in to lead your kingdom";
   if (!s) return;
   try {
     const w=await kingdomRequest("state");
