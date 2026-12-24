@@ -171,7 +171,7 @@ export async function townDisplay() {
     },
     move(how){
       if(how==="reset"){zoom=1;yaw=.42;}
-      if(how==="in"||how==="out")zoom=Math.max(.9,Math.min(2,zoom+(how==="in"?.25:-.25)));
+      if(how==="in"||how==="out")zoom=Math.max(.9,Math.min(2,zoom+(how==="in" ? .25 : -.25)));
       if(how==="turn")yaw+=Math.PI/4;
       draw();
     },

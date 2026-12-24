@@ -34,6 +34,7 @@ function chart(w,missions) {
     ${connections}
     ${w.cities.map((c,i)=>`<g ${targets.has(i)||isOwn(i)?'role="button" tabindex="0"':'aria-disabled="true"'} data-city="${i}" transform="translate(${pos[i]})">
       <title>${esc(c.name)} · ${esc(w.crowns[c.owner].name)}${c.capital?" · Protected capital":""}</title>
+      <rect x="-21" y="-17" width="42" height="46" fill="transparent" pointer-events="all"/>
       ${targets.has(i)?'<circle r="23" stroke="#83361d" stroke-width="2" fill="#f6eac9"/>':""}
       <path d="M-14 10V-8H-9V-3H-6V-14H6V-3H9V-8H14V10H4V4Q0-1-4 4V10Z" stroke="#342919" stroke-width="2" fill="${colors[c.owner]}"/>
       ${c.capital?`<image href="${w.crowns[c.owner].flag}" x="-10" y="-23" width="20" height="25"/>`:""}
@@ -164,7 +165,7 @@ export function council(el,signal,{login,signOut}) {
   function problem(err) {
     if(signal.aborted)return;
     if(err.status===401)return login();
-    if(w&&err.status!==403) {message=err.message; draw(); return;}
+    if(w&&err.status!==403&&!(tab==="war"&&!w.missions)) {message=err.message; draw(); return;}
     snapshot="";w=null;
     el.innerHTML=`<div class="card"><h3>War council</h3><p role="alert">${esc(err.message)}</p><button data-refresh>Try again</button> <button data-signout class="ghost">Sign out</button></div>`;
   }
@@ -276,7 +277,8 @@ export function council(el,signal,{login,signOut}) {
     else if("group" in d)group=d.group;
     else if("city" in d) {
       const city=Number(d.city);
-      const i=w.missions.findIndex(m=>m.target===city&&(m.kind===mode||w.active||!w.missions.some(x=>x.kind===mode)));
+      const current=w.missions.some(m=>m.kind===mode)?mode:Object.keys(modes).find(k=>w.missions.some(m=>m.kind===k));
+      const i=w.missions.findIndex(m=>m.target===city&&m.kind===current);
       if(i>=0)return begin(i);
       if(w.cities[city].owner===w.player){mine=city;showPage("town");}
       else if(!w.active)message=w.missions.some(m=>m.target===city)?"Choose the matching battle type to target this town.":"No direct road from your territory.";

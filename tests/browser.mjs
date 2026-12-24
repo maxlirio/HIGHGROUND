@@ -174,7 +174,7 @@ try {
     assert.equal(await page.locator(".k-key>span").count(),6);
     assert.equal(await page.locator("[data-mission]").count(),2);
     assert.equal(await page.locator("[data-city='3']").getAttribute("aria-disabled"),"true");
-    await page.locator("[data-city='3']").click();
+    await page.getByText("Redbank",{exact:true}).click();
     assert.match(await page.locator("[role=status]").innerText(),/direct road/);
     assert.equal(await page.locator("[data-march]").count(),0);
     await page.locator("[data-mission]").first().hover();
@@ -197,6 +197,7 @@ try {
     await visible(".town-scene canvas");
     await capture("council-mobile");
     await page.locator("[data-tab=war]").click();
+    await visible(".k-key");
     await fits();
     await page.locator("[data-mission]").first().click();
     await fits();

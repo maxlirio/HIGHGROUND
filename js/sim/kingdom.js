@@ -20,18 +20,18 @@ export const MACHINES = {
   trebuchet:["Trebuchet",1,130,0,130,90,16],
   siege_tower:["Siege tower",1,115,0,145,90,18]
 };
-// Name, benefit, base gold, base timber, maximum rank
+// The council describes work. Paths determine the sequence of levels.
 export const WORKS = {
-  hall:["Town hall","Unlock higher ranks and increase tax income",150,105,3],
-  mill:["Mill","Gather 10 more grain each shift",50,35,3],
-  lumber:["Woodcutters","Cut 9 more timber each shift",45,30,3],
-  market:["Market","Collect 12 more gold each shift",65,40,3],
-  barracks:["Barracks","Unlock crossbows at II and knights at III. Train faster",90,65,3],
-  workshop:["Siege yard","Build rams and mangonels. At II add towers and trebuchets",100,85,2],
-  walls:["Stone walls","Strengthen the curtain. At II build a second ring",125,110,2],
-  gate:["Gatehouse","Reinforce the gates and station 10 more guards",70,55,2],
-  bows:["Watchtowers","Add a tower pair and 12 archers on the walls",85,80,2],
-  stores:["Granary","Store 15 more days of food and 5 more grain per shift",65,55,2]
+  hall:["Town hall","Unlock higher ranks and increase tax income"],
+  mill:["Mill","Gather 10 more grain each shift"],
+  lumber:["Woodcutters","Cut 9 more timber each shift"],
+  market:["Market","Collect 12 more gold each shift"],
+  barracks:["Barracks","Unlock crossbows at II and knights at III. Train faster"],
+  workshop:["Siege yard","Build rams and mangonels. At II add towers and trebuchets"],
+  walls:["Stone walls","Strengthen the curtain. At II build a second ring"],
+  gate:["Gatehouse","Reinforce the gates and station 10 more guards"],
+  bows:["Watchtowers","Add a tower pair and 12 archers on the walls"],
+  stores:["Granary","Store 9 more days of food and 5 more grain per shift"]
 };
 export const lands=(w,i)=>w.cities.filter(c=>c.owner===i);
 export const total=list=>list.reduce((n,[,v])=>n+v,0);
@@ -128,7 +128,7 @@ export function offer(c,item) {
   const [name,batch,gold,grain,timber,time]=kit[item];
   const engine=Object.hasOwn(MACHINES,item), facility=engine?"workshop":"barracks";
   const rank=({trebuchet:2,siege_tower:2,crossbow:2,knights:3})[item]||1;
-  const seconds=Math.round(time*(c.path==="crafts"?.75:1)/(1+.25*Math.max(0,c.build[facility]-1)));
+  const seconds=Math.round(time*(c.path==="crafts" ? .75 : 1)/(1+.25*Math.max(0,c.build[facility]-1)));
   const locked=c.build[facility]<rank?WORKS[facility][0]+" "+rank+" needed":c.queue.length>=4?"Queue full":"";
   return {name,batch,seconds,locked,cost:{gold,grain,timber}};
 }

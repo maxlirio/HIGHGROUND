@@ -14,11 +14,12 @@ Choose **Practise in 3D** on the path to play the full ford battle. In **Hold th
 
 **Kingdoms** uses the original HIGHGROUND accounts on the private game server. Sign in with your existing name and password to open your own council. Each of the six players starts with a protected capital and a frontier town. Your original name and banner identify your forces.
 
-- **My towns** lets you switch between your holdings. Set each town to trade, harvest, logging or balanced production. Every five minutes it adds gold, grain and timber to your treasury. Upgrade buildings, strengthen the gate, add watchtowers and archers, stock the granary or build a second wall. Visit in 3D to see the town that will defend itself.
-- **Army & siege** lets each town queue four orders. Recruits and siege engines cost resources and take time. Improve the barracks for crossbowmen and knights. A level II siege yard can build trebuchets and siege towers. Orders keep running while you are away.
-- **War map** lists sieges and raids. Every third turn adds a defence. Pick exact troop and equipment counts. Send 20 to 600 troops and up to five engines. One grain feeds every five soldiers or crew after the first 40. Survivors and intact engines return.
-- Capture frontier towns by taking the keep, forcing surrender or starving the garrison. A raid is a pitched battle for supplies. Capturing a town retains the buildings and refunds any pending orders to its previous owner. Capitals always remain in their original hands.
-- Each account may have one expedition. Resume starts the same mission over with the reserved troops. Existing field orders can be finished or cancelled. Local campaign saves are separate.
+- **Cities** is a management screen with a rotatable 3D model of the selected town. The viewer uses only the existing town assets. There are no units to command. The separate Solo campaign has no effect on this shared map.
+- Choose Merchant guilds, River farms or Royal foundry and a defence path for each city. The builders alternate between the two plans, handle town hall prerequisites and save partial work. Each five-minute shift also delivers resources according to the production policy. Reinvest uses 10 gold and 10 timber from each shift while work remains, doubling building speed. Progress continues offline.
+- **Army & siege** takes up to four paid orders per town. A Royal foundry speeds training and unlocks the barracks and siege yard upgrades. A level II siege yard can build trebuchets and siege towers.
+- **Battles** is the only place to launch or resume a Kingdoms expedition. You can raid or besiege only across a single road from one of your towns. Capitals can be raided but never captured. If a border changes and the route is lost, the expedition and supplies return. Every third turn offers a defence against an adjacent ruler.
+- Send 20 to 600 troops and up to five engines. One grain feeds every five soldiers or crew after the first 40. Survivors and intact engines return. A resumed battle restarts with the reserved expedition.
+- Take a keep, force a surrender, blockade the garrison or hold the courtyard for 10 seconds with at least eight fighters and more troops inside than the defenders. A captured city keeps completed buildings and refunds queued army orders to its former ruler.
 - Battles run locally against AI commanders. The server checks ownership, resources, orders, casualty bounds and competing claims to a town. It trusts the device to report the result.
 
 | War | Local play |
