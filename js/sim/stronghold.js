@@ -4,7 +4,11 @@ import { placeBuilding } from "./economy.js";
 import { headcount } from "./siege-war.js";
 const SITES=[
   [560,1240,6],[880,1680,9],[3360,2680,0],[2720,2720,5],[560,2640,15],[1640,2640,7],
-  [3280,520,12],[2720,520,12],[1640,3480,9],[1800,2080,14],[1640,1040,1],[2200,1640,6]
+  [3280,520,12],[2720,520,12],[1640,3480,9],[1800,2080,14],[1640,1040,1],[2200,1640,6],
+  [460,1660,13],[3380,3500,5],[2700,3180,13],[2980,3460,5],[2180,3540,3],[2060,2460,13],
+  [460,860,4],[3100,1580,6],[660,2020,11],[2460,2060,7],[460,460,12],[3460,1340,6],
+  [860,540,10],[3100,900,13],[940,1060,8],[1660,1460,13],[2580,1500,7],[2020,1260,8],
+  [1260,2900,7],[980,2580,7],[860,3060,15],[2260,2900,15],[3100,3060,5],[2900,1940,13]
 ];
 export function townSiege(m) {
   const {site:s,kind}=m, [x,y,f]=SITES[m.target], defend=kind!=="attack";
@@ -37,9 +41,9 @@ export function buildDistricts(w,G,m) {
   plot("town_hall",-16,-98);
   plot("barracks",14,99);
   if(b.barracks>=2)plot("archery_range",-15,102);
-  if(b.barracks>=3)plot("stables",-46,103);
+  if(b.barracks>=3||m.site.resource==="horses")plot("stables",-46,103);
   if(b.workshop)plot("siege_workshop",48,106);
-  if(b.workshop>=2)plot("blacksmith",72,106);
+  if(b.workshop>=2||m.site.resource==="iron")plot("blacksmith",72,106);
   if(b.market)plot("market",17,-99);
   if(b.market>=2)plot("weaver",44,-99);
   if(b.mill)plot("mill",-101,35);

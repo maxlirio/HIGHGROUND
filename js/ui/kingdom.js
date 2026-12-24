@@ -1,54 +1,21 @@
 import { cityView } from "./city-management.js";
-import { SITES, ROADS } from "../sim/frontier.js";
+import { speciality, war, income } from "./atlas.js";
+import { supplyRoutes } from "../sim/frontier.js";
 import { PATHS,DEFENCES,POLICY,project } from "../sim/city.js";
 import { icon } from "./insignia.js";
-import { TROOPS, MACHINES, RES, FOCUS, SHIFT, offer, FIELD_LIMIT, ENGINE_LIMIT, countCrew, provisions } from "../sim/kingdom.js";
+import { TROOPS, MACHINES, RES, FOCUS, SHIFT, offer, shortages, FIELD_LIMIT, ENGINE_LIMIT, countCrew, provisions } from "../sim/kingdom.js";
 import { bannerById,drawBanner } from "./heraldry.js";
 import { request,SESSION,token } from "./kingdom-client.js";
 
 const esc=x=>String(x).replace(/[&<>"']/g,a=>"&#"+a.charCodeAt(0)+";");
-const colors=["#23609c","#9b342e","#2d764a","#74518f","#965e1d","#216a72"];
 const total=army=>army.reduce((n,[,count])=>n+count,0);
 const crest=(c,size)=>`<img alt="" class="crest" width="${size}" src="${c.flag}">`;
-function chart(w,missions) {
-  const pos=SITES;
-  const targets=new Set(missions.map(m=>m.target));
-  const isOwn=i=>w.cities[i]?.owner===w.player;
-  const connections=ROADS.filter(([a,b])=>w.cities[a]&&w.cities[b]).map(([a,b])=>{
-    const march=(isOwn(a)&&targets.has(b))||(isOwn(b)&&targets.has(a));
-    return `<path d="M${pos[a]}L${pos[b]}" fill="none" stroke="${march?"#913514":"#795833"}" stroke-dasharray="${march?"7 3":"4 5"}" stroke-width="${march?4:2}"/>`;
-  }).join("");
-  const terrain = (name, xy) => xy.map(([x,y]) => `<use href="#${name}" x="${x}" y="${y}"/>`).join("");
-  return `<svg class="war-map" viewBox="0 0 504 320" role="img" aria-label="Cities of the Vale. Rings mark the targets of your orders.">
-    <defs>
-      <radialGradient id="paper"><stop stop-color="#f2deb1"/><stop offset="1" stop-color="#c9ad75"/></radialGradient>
-      <path id="ridge" d="M0 22L10 3 15 12 23 0 39 22 27 16 20 10 16 19 10 10 6 18Z" stroke="#694919" fill="#907346"/>
-      <g id="pine" stroke="#41442b" fill="#777242"><path d="M4 0L0 10H8ZM4 10V14"/></g>
-      <g id="grove">${terrain("pine",[[1,8],[12,1],[18,11],[24,5],[32,13],[39,4],[9,16],[27,20]])}</g>
-      <path id="river" d="M-8 105Q65 87 117 139T242 164Q243 178 281 173T385 218Q398 238 378 266T394 325"/>
-    </defs>
-    <rect width="504" height="320" fill="url(#paper)"/>
-    <g opacity=".58">${terrain("ridge",[[118,7],[154,16],[190,4],[173,40],[213,25],[4,18],[2,51],[422,239],[458,229],[456,260],[414,270]])}
-      ${terrain("grove",[[14,136],[47,151],[128,193],[12,261],[146,274],[265,33],[320,12],[435,108],[414,153],[232,94],[342,263]])}</g>
-    <use href="#river" fill="none" stroke="#877245" stroke-width="11"/><use href="#river" fill="none" stroke="#6d9394" stroke-width="9"/>
-    ${connections}
-    ${w.cities.map((c,i)=>`<g ${targets.has(i)||isOwn(i)?'role="button" tabindex="0"':'aria-disabled="true"'} data-city="${i}" transform="translate(${pos[i]})">
-      <title>${esc(c.name)} · ${esc(w.crowns[c.owner].name)}${c.capital?" · Protected capital":""}</title>
-      <rect x="-21" y="-17" width="42" height="46" fill="transparent" pointer-events="all"/>
-      ${targets.has(i)?'<circle r="23" stroke="#83361d" stroke-width="2" fill="#f6eac9"/>':""}
-      <path d="M-14 10V-8H-9V-3H-6V-14H6V-3H9V-8H14V10H4V4Q0-1-4 4V10Z" stroke="#342919" stroke-width="2" fill="${colors[c.owner]}"/>
-      ${c.capital?`<image href="${w.crowns[c.owner].flag}" x="-10" y="-23" width="20" height="25"/>`:""}
-      <text text-anchor="middle" y="31" fill="#22190e" stroke="#e4ca97" stroke-width="4" paint-order="stroke" font-weight="bold" font-size="15">${esc(c.name)}</text>
-    </g>`).join("")}
-  </svg>`;
-}
-
-
 const KIT={...TROOPS,...MACHINES};
 const tabs={town:"Cities",army:"Army & siege",war:"Battles"};
-const modes={attack:"Sieges",raid:"Raids",defend:"Defence"};
-const currency={gold:"Gold",grain:"Grain",timber:"Timber"};
+const currency={gold:"Gold",grain:"Grain",timber:"Timber",iron:"Iron",horses:"Horses"};
 const art={
+  iron:'<path d="M2 13L7 6 18 4 22 11 17 18 6 20Z" fill="#718696" stroke="#b2cadb"/><path d="M2 13L14 11 18 4 7 6Z" fill="#d1dfeb"/><path d="M14 11L17 18 22 11 18 4Z" fill="#9eacbf"/>',
+  horses:'<path fill="#de9b68" stroke="#ffe1be" d="M5 21Q11 15 10 11L5 14 2 11 9 4V1L13 4Q21 7 21 21Z"/><path fill="#643822" d="M15 5Q21 9 21 21H17Q19 11 15 5"/><circle cx="9" cy="8" r="1.2" fill="#341e15"/>',
   gold:'<ellipse cx="12" cy="12" rx="9" ry="9" fill="#d49a30" stroke="#ffdc7e"/><path d="M12 5l5 7-5 7-5-7Z" fill="#ffe39a"/>',
   grain:'<path stroke="#e2b85e" fill="#eac56b" d="M12 22V5M12 18Q4 18 4 12Q12 12 12 18M12 18Q20 18 20 12Q12 12 12 18M12 11Q6 11 5 5Q12 6 12 11M12 11Q18 11 19 5Q12 6 12 11M12 7Q8 3 12 1Q16 3 12 7"/>',
   timber:'<path d="M3 12 14 3Q21 2 21 10L10 20Z" fill="#ad683c" stroke="#efc68f"/><ellipse cx="7" cy="16" rx="4" ry="5" transform="rotate(-40 7 16)" stroke="#754026" fill="#f2c386"/><path stroke="#7e4d30" d="M9 13 19 5M11 17 21 8"/>'
@@ -63,14 +30,15 @@ function training(w,c,group) {
   const groups={troops:Object.keys(TROOPS),train:Object.keys(MACHINES)};
   return selector+`<div class="k-deals">${groups[group].map(item=>{
     const {name,locked,cost,batch,seconds}=offer(c,item);
-    const missing=RES.filter(k=>cost[k]>w.stock[k]);
+    const missing=shortages(w.stock,cost);
     const reason=locked||(missing.length?"Need "+missing.map(k=>(cost[k]-w.stock[k])+" "+k).join(", "):"");
     const own=w.army[item]??w.machines[item];
     const action=group==="troops"?"Recruit":"Build";
     return `<div class="k-deal"><span><b>${batch>1?batch+" ":""}${name}</b>
-      <small>${own+" ready · "+seconds+"s"+(MACHINES[item]?" · Includes "+MACHINES[item][6]+" crew":"")}</small></span>
+      <small>${own+" ready · "+seconds+"s"+(MACHINES[item]?" · Includes "+MACHINES[item][6]+" crew":"")}</small>
+      ${missing.map(k=>`<button class="k-find" data-resource="${k}" data-order="${item}">Find ${cost[k]-w.stock[k]} ${k} ›</button>`).join("")}</span>
       <button data-item="${item}" ${reason?"disabled":""} aria-label="${action} ${name}">${reason||action}
-      ${locked?"":`<span>${price(cost)}</span>`}</button></div>`;
+      <span>${price(cost)}</span></button></div>`;
   }).join("")}</div>`;
 }
 function queueHTML(w) {
@@ -83,7 +51,7 @@ function queueHTML(w) {
 function towns(w,id,group,army) {
   const c=w.cities[id];
   const bar=`<div class="k-towns">${w.cities.map((town,i)=>town.owner===w.player?`<button data-town="${i}" aria-pressed="${i===id}">
-      ${icon(town.capital?"crown":"vale")}${town.name} <small>${army&&town.queue.length?town.queue.length+" queued":"Lv "+town.build.hall}</small></button>`:"").join("")}</div>`;
+      ${money(town.resource,"")}${town.name} <small>${army&&town.queue.length?town.queue.length+" queued":"Lv "+town.build.hall}</small></button>`:"").join("")}</div>`;
   if(!army)return bar+cityView(w,id,group,{money,choose,icon});
   return bar+`<div class="k-grid"><div>
     <div class="k-caption"><h3>Reserves</h3><span>${sum(w.army)} soldiers · ${sum(w.machines)} engines</span></div>
@@ -95,20 +63,6 @@ function towns(w,id,group,army) {
 function modelFrame(id) {
   return `<div class="town-scene dispatch-model" data-model="${id}"><span class="model-load">Preparing town…</span></div>`;
 }
-function war(w,mode) {
-  const opts=Object.fromEntries(Object.entries(modes).filter(([k])=>w.missions.some(m=>m.kind===k)));
-  if(!opts[mode])mode=Object.keys(opts)[0];
-  const list=w.missions.filter(m=>m.kind===mode);
-  return `<div class="k-grid"><div>${chart(w,list)}
-    <div class="k-key">${w.crowns.map((c,i)=>`<span class="${w.player===i?"self":""}"><i style="background:${colors[i]}"></i>${crest(c,20)}
-      <span>${esc(c.name)}${w.player===i?" (you)":""}</span><b>${w.cities.filter(city=>city.owner===i).length}</b></span>`).join("")}</div>
-    <p class="hint">Highlighted roads connect your cities to valid targets. Only adjacent towns can be attacked. Capitals allow raids only.</p>
-    </div><div class="k-orders">${w.active?"<h3>Army in the field</h3>":choose("data-kind",opts,mode)}
-      ${list.map(m=>`<button class="mode" data-mission="${w.missions.indexOf(m)}">${crest(w.crowns[m.foe],30)}<span>
-        <small>${esc(w.crowns[m.foe].name)} ${m.from!=null?"· From "+w.cities[m.from].name:""} · ${total(m.enemy)} ${m.kind==="attack"?"guards":"enemies"}</small>
-        <b>${w.active?"Resume · ":""}${esc(m.title)}</b><span>${esc(m.brief)}</span></span>${icon("next")}</button>`).join("")}
-    </div></div>`;
-}
 function draft(w,m) {
   let left=FIELD_LIMIT;
   const troops={},engines={};
@@ -117,7 +71,7 @@ function draft(w,m) {
   return {troops,engines};
 }
 function musterView(w,m,send) {
-  const at=m.site, b=at.build, opponent=w.crowns[m.foe], raid=m.kind==="raid", attack=m.kind==="attack";
+  const at=m.site, b=at.build, opponent=w.crowns[m.foe]||{name:m.names[1]}, raid=m.kind==="raid", attack=m.kind==="attack";
   const row=([k,n])=>{
     const available=w.army[k]??w.machines[k];
     const max=Math.min(available,MACHINES[k]?ENGINE_LIMIT:FIELD_LIMIT);
@@ -126,7 +80,8 @@ function musterView(w,m,send) {
   };
   return `<button class="k-return" data-tab="war">‹ All missions</button><div class="k-grid">
     <div>${modelFrame(m.target)}
-    <div class="k-caption">${crest(opponent,30)}<h3>${esc(m.title)}</h3></div><p>${esc(m.brief)}</p>
+    <div class="k-caption">${opponent.flag?crest(opponent,30):icon("vale")}<h3>${esc(m.title)}</h3></div><p>${esc(m.brief)}</p>
+    ${attack?`<p class="k-spoils">${speciality(w.cities[m.target].resource)} · First shipment on capture</p>`:""}
     <p class="hint">${esc(opponent.name)} · ${total(m.enemy)} ${attack?"guards":"enemies"} · ${m.enemy.map(([k,n])=>n+" "+KIT[k][0]).join(", ")}</p>
     <p class="hint">${raid?"Field battle · Plunder up to 120 gold, 65 grain and 65 timber.":
       (b.walls===2?"Double walls":"Single wall")+" · Gate "+(1+b.gate)+" · "+at.provision+" days of food"+(attack?" · 12 ladders supplied. Hold the courtyard with 8 or more fighters and a local majority for 10 seconds.":` · ${total(at.guards)} local guards join you`)}</p>
@@ -145,6 +100,7 @@ export function council(el,signal,{login,signOut}) {
   let snapshot="",w, mine=Number(url.get("town")??-1), tab=url.has("warMap")?"war":"town", group="paths", mode="attack";
   let busy=false, serial=0, message="", pick=null, send=null, offset=0, polling=false;
   let display,loading;
+  const plan={goal:"knights",resource:"",destination:null};
   async function paint() {
     const host=el.querySelector("[data-model]");
     if(!host)return;
@@ -208,18 +164,25 @@ export function council(el,signal,{login,signOut}) {
     el.querySelector("[data-march]").disabled=!!issue;
   }
   function draw() {
-    const me=w.crowns[w.player], prev=w.latest;
+    const me=w.crowns[w.player], prev=w.latest, rates=income(w);
     const keep=el.querySelector(".k-deals")?.scrollTop||0;
     el.innerHTML=`<section class="council"><header class="k-head">${crest(me,43)}
-      <div><small>Turn ${w.turn} · ${w.cities.filter(c=>c.owner===w.player).length} / 12 towns</small><h2>Kingdom of ${esc(me.name)}</h2></div>
-      <div class="k-stock">${RES.map(k=>money(k,w.stock[k])).join("")}</div><button data-signout class="ghost">Sign out</button></header>
+      <div><small>Turn ${w.turn} · ${w.cities.filter(c=>c.owner===w.player).length} / ${w.cities.length} towns</small><h2>Kingdom of ${esc(me.name)}</h2></div>
+      <div class="k-stock">${RES.map(k=>`<button data-resource="${k}" title="Find ${k} · +${rates[k]} every 5 min">
+      <small>${currency[k]}</small>${money(k,w.stock[k])}<span>+${rates[k]} / 5m</span></button>`).join("")}</div><button data-signout class="ghost">Sign out</button></header>
       <nav class="k-tabs">${Object.entries(tabs).map(([k,v],i)=>`<button data-tab="${k}" aria-pressed="${tab===k}">${icon(["vale","swords","campaign"][i])}${v}</button>`).join("")}</nav>
       ${tab==="war"&&w.active&&w.missions&&!w.missions[0].site?'<p class="dispatch">Your previous field battle is saved. Finish it or <button data-cancel-old>Cancel old order</button> to choose a new siege.</p>':""}
       ${message?`<p class="dispatch" role="status">${esc(message)}</p>`:""}
       ${tab==="war"&&prev&&!pick&&!message&&!w.active?`<p class="dispatch">${esc(prev.result)} · ${esc(prev.title)} · ${esc(prev.news)} ${Number(prev.dead)} lost.</p>`:""}
-      ${tab==="war"?w.missions?pick?musterView(w,pick,send):war(w,mode):'<p class="hint">Checking frontier roads…</p>':towns(w,mine,group,tab==="army")}
+      ${tab==="war"?w.missions?pick?musterView(w,pick,send):war(w,mode,plan,mine,{art,money,crest}):'<p class="hint">Checking frontier roads…</p>':towns(w,mine,group,tab==="army")}
     </section>`;
     if(keep&&el.querySelector(".k-deals"))el.querySelector(".k-deals").scrollTop=keep;
+    const scroll=el.querySelector(".k-scroll");
+    if(scroll) {
+      const mark=scroll.querySelector(".war-map polyline")||scroll.querySelector(`[data-city="${mine}"]`);
+      const bounds=mark.getBoundingClientRect(), outer=scroll.getBoundingClientRect();
+      scroll.scrollLeft=bounds.left-outer.left+(bounds.width-outer.width)/2;
+    }
     strength();timers();paint();
   }
   function showPage(k) {
@@ -267,7 +230,15 @@ export function council(el,signal,{login,signOut}) {
       return;
     }
     if("viewCity" in d){display?.move(d.viewCity);return;}
-    if("town" in d)mine=Number(d.town);
+    if("resource" in d) {
+      plan.resource=d.resource;plan.destination=null;mode="attack";
+      if(d.order)plan.goal=d.order;
+      if(tab!=="war"||pick){
+        showPage("war");serial++;polling=false;snapshot="";delete w.missions;
+        draw();refresh();window.scrollTo(0,0);return;
+      }
+    }
+    else if("town" in d)mine=Number(d.town);
     else if("tab" in d){
       showPage(d.tab);if("yard" in d)group="train";
       serial++;polling=false;snapshot="";delete w.missions;
@@ -277,10 +248,17 @@ export function council(el,signal,{login,signOut}) {
     else if("group" in d)group=d.group;
     else if("city" in d) {
       const city=Number(d.city);
-      const current=w.missions.some(m=>m.kind===mode)?mode:Object.keys(modes).find(k=>w.missions.some(m=>m.kind===k));
+      const current=w.missions.some(m=>m.kind===mode)?mode:["attack","raid","defend"].find(k=>w.missions.some(m=>m.kind===k));
       const i=w.missions.findIndex(m=>m.target===city&&m.kind===current);
       if(i>=0)return begin(i);
       if(w.cities[city].owner===w.player){mine=city;showPage("town");}
+      else if(!w.active&&current==="attack"&&!w.cities[city].capital){
+        const town=w.cities[city], route=supplyRoutes(w,w.player,town.resource).find(path=>path.at(-1)===city);
+        if(route) {
+          plan.resource=town.resource;plan.destination=city;
+          message="No direct road to "+town.name+". Take "+w.cities[route[1]].name+" first.";
+        } else message="No open route to "+town.name+".";
+      }
       else if(!w.active)message=w.missions.some(m=>m.target===city)?"Choose the matching battle type to target this town.":"No direct road from your territory.";
       else message="Finish your current expedition first.";
     } else if("item" in d) {
@@ -297,6 +275,18 @@ export function council(el,signal,{login,signOut}) {
     else if("clear" in d)for(const part of [send.troops,send.engines])for(const k of Object.keys(part))part[k]=0;
     else return;
     draw();
+  },{signal});
+  el.addEventListener("change",e=>{
+    if(!w||busy)return;
+    const d=e.target.dataset;
+    if("goal" in d){
+      plan.goal=e.target.value;
+      plan.resource=shortages(w.stock,offer(w.cities[mine],plan.goal).cost)[0]||"";
+      plan.destination=null;
+    }else if("destination" in d)plan.destination=Number(e.target.value);
+    else return;
+    message="";draw();
+    el.querySelector("goal" in d?"[data-goal]":"[data-destination]")?.focus({preventScroll:true});
   },{signal});
   el.addEventListener("input",e=>{
     const input=e.target,k=input.dataset.pick;
@@ -316,7 +306,7 @@ export function council(el,signal,{login,signOut}) {
     const k=e.target.closest("[data-mission]")?.dataset.mission;
     el.querySelectorAll("[data-city]").forEach(c=>c.classList.toggle("target",k!=null&&+c.dataset.city===w.missions[k].target));
   },{signal});
-  function reset(){serial++;polling=false;busy=false;snapshot="";w=null;mine=-1;showPage("town");el.replaceChildren();refresh();}
+  function reset(){Object.assign(plan,{goal:"knights",resource:"",destination:null});serial++;polling=false;busy=false;snapshot="";w=null;mine=-1;showPage("town");el.replaceChildren();refresh();}
   addEventListener("storage",e=>{if(e.key===SESSION||e.key===null)reset();},{signal});
   addEventListener("pageshow",e=>{if(e.persisted)reset();},{signal});
   const timer=setInterval(()=>{
@@ -326,7 +316,7 @@ export function council(el,signal,{login,signOut}) {
     if(now>=w.clock+SHIFT||w.cities.some(c=>c.queue?.[0]?.end<=now))refresh();
   },1000);
   const poll=setInterval(()=>{if(!document.hidden)refresh();},20000);
-  window.render_game_to_text=()=>JSON.stringify(w?{tab,group,city:w.cities[mine]?.name,stock:w.stock,army:w.army,
+  window.render_game_to_text=()=>JSON.stringify(w?{tab,group,plan,income:income(w),townCount:w.cities.length,city:w.cities[mine]?.name,stock:w.stock,army:w.army,
     engines:w.machines,order:pick?.title,send,active:w.active,development:w.cities[mine].path,defence:w.cities[mine].defence,building:project(w.cities[mine]),missions:w.missions?.map(m=>m.title)||[]}:{loading:true});
   signal.addEventListener("abort",()=>{loading?.then(d=>d.dispose()).catch(()=>{});clearInterval(timer);clearInterval(poll);el.replaceChildren();delete window.render_game_to_text;},{once:true});
   refresh();

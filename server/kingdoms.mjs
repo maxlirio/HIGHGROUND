@@ -5,6 +5,8 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { found,grow,orders,muster,resolve,upgradeWorld,manage,recruit,countCrew } from "../js/sim/kingdom.js";
 
+import {TOWNS} from "../js/sim/frontier.js";
+
 const fields={
   state:["s"], battles:["s"], recruit:["s","city","item","sequence"], manage:["s","city","item","sequence"], muster:["s","key","troops","engines"],
   active:["s","key"], cancelLegacy:["s","key"], result:["s","key","winner","losses","lostEngines","fallen","how"]
@@ -14,7 +16,8 @@ const failure=(status,error)=>[status,{ok:false,error}];
 const success=value=>[200,{ok:true,...value}];
 
 export function makeKingdoms({dir, accounts, now=Date.now, seats=6}) {
-  const file=path.join(dir,"kingdoms-v3.json"), prior=path.join(dir,"kingdoms-v2.json");
+  const save=v=>path.join(dir,"kingdoms-v"+v+".json");
+  const file=save(4);
   function persist(next) {
     const tmp=file+".tmp";
     fs.writeFileSync(tmp,JSON.stringify(next),{mode:0o600});
@@ -22,12 +25,12 @@ export function makeKingdoms({dir, accounts, now=Date.now, seats=6}) {
     fs.renameSync(tmp,file);
   }
   let world;
-  if (fs.existsSync(file)||fs.existsSync(prior)) {
-    const migrate=!fs.existsSync(file);
-    world=JSON.parse(fs.readFileSync(migrate?prior:file,"utf8"));
-    if (world.version!==(migrate?2:3) || world.rulers?.length!==seats || world.cities?.length!==2*seats)
+  const version=[4,3,2].find(v=>fs.existsSync(save(v)));
+  if (version) {
+    world=JSON.parse(fs.readFileSync(save(version),"utf8"));
+    if (world.version!==version || world.rulers?.length!==seats || world.cities?.length!==(version===4?TOWNS.length:2*seats))
       throw Error("Incompatible Kingdoms save");
-    if(migrate) persist(upgradeWorld(world,now()));
+    if(version!==4) persist(upgradeWorld(world,now()));
   } else {
     // Pin the original owners once. Reassigning a hold or reusing a name does not transfer access.
     const roster=Array.from({length:seats},(_,i)=>accounts.ownerOf(i));
@@ -61,7 +64,7 @@ export function makeKingdoms({dir, accounts, now=Date.now, seats=6}) {
       return success({player,stamp,clock:w.clock,stock:me.stock,army:me.army,machines:me.machines,sequence:me.sequence,
         turn:me.turn,latest:me.log[0]||null,active:!!me.active,
         crowns:w.rulers.map(({name,banner})=>({name,banner})),
-        cities:w.cities.map(c=>c.owner===player?c:{name:c.name,owner:c.owner,capital:c.capital}),
+        cities:w.cities.map(c=>c.owner===player?c:{name:c.name,owner:c.owner,capital:c.capital,resource:c.resource}),
         ...(action==="battles"?{missions:orders(w,player)}:{})});
     }
     if (changed && world.rulers[player].active && !me.active) { commit(); return stale(); }

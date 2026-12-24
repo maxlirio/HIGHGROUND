@@ -1,3 +1,4 @@
+import { TOWNS } from "../sim/frontier.js";
 // A self-contained architectural display. It accepts building levels and a
 // site number. No world, soldiers, command handlers or battlefield camera.
 import * as T from "three";
@@ -72,9 +73,9 @@ function layout(id,b) {
   if(b.mill)put("mill",mirror*42,-23,.88+.12*b.mill);
   if(b.lumber)put("lumber_camp",-mirror*51,-24,1+.08*b.lumber);
   if(b.workshop)put("siege_workshop",-mirror*22,21,.73);
-  if(b.workshop>1)put("blacksmith",-mirror*42,18,.68,turn);
+  if(b.workshop>1||TOWNS[id].resource==="iron")put("blacksmith",-mirror*42,18,.68,turn);
   if(b.barracks>1)put("archery_range",-mirror*19,-27,.64);
-  if(b.barracks>2)put("stables",-mirror*27,-39,.74);
+  if(b.barracks>2||TOWNS[id].resource==="horses")put("stables",-mirror*27,-39,.74);
   if(b.stores)put("granary",mirror*19,-27,.8,turn);
   if(b.stores>1)put("tithe_barn",mirror*25,-39,.68);
   if(b.market>1)put("weaver",mirror*43,18,.73);

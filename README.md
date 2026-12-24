@@ -12,7 +12,11 @@ In a solo battle, select infantry and choose **Lie low** to reduce their profile
 
 Choose **Practise in 3D** on the path to play the full ford battle. In **Hold the Ford**, select the longbows. Drag them to a spot where they can see the crossing or use **Move to the rise**. Keep the spears in front and sound the advance. Relief arrives in three minutes. You lose the crossing if twelve enemy soldiers hold your bank for fifteen seconds.
 
-**Kingdoms** uses the original HIGHGROUND accounts on the private game server. Sign in with your existing name and password to open your own council. Each of the six players starts with a protected capital and a frontier town. Your original name and banner identify your forces.
+**Kingdoms** uses the original HIGHGROUND accounts on the private game server. Sign in with your existing name and password to open your own council. Each of the six players starts with a protected capital and a frontier town. Your original name and banner identify your forces. The six kingdoms share 36 towns, including 24 independent towns guarded by local troops at the start.
+
+The treasury shows your stock and five-minute income. Each town adds a local bonus of 30 gold, 30 grain, 25 timber, 6 iron or 4 horses. Only mines produce iron and only pastures raise horses. A successful siege gives the first shipment immediately. Independent towns can be taken but have no royal treasury to raid.
+
+Use **Battles → Sieges → Plan for** to see the supplies missing for an order. Select a resource or use **Find** in the recruitment list to highlight the closest source. Pick another destination to compare roads. Follow the route one siege at a time. You can always raise spearmen, longbowmen and covered rams without iron or horses.
 
 - **Cities** is a management screen with a rotatable 3D model of the selected town. The viewer uses only the existing town assets. There are no units to command. The separate Solo campaign has no effect on this shared map.
 - Choose Merchant guilds, River farms or Royal foundry and a defence path for each city. The builders alternate between the two plans, handle town hall prerequisites and save partial work. Each five-minute shift also delivers resources according to the production policy. Reinvest uses 10 gold and 10 timber from each shift while work remains, doubling building speed. Progress continues offline.

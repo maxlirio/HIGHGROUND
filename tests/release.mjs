@@ -9,7 +9,7 @@ import { rosterOf } from "../js/sim/eras.js";
 import { wireMapSelect } from "../js/ui/map-pick.js";
 import { loadMap } from "../js/sim/map.js";
 import { found, orders, lands, grow, muster, resolve, manage, recruit, upgradeWorld, output, settlement, SHIFT } from "../js/sim/kingdom.js";
-import { canMarch, ROADS, approach } from "../js/sim/frontier.js";
+import { canMarch, ROADS, approach, FREE, supplyRoutes, BONUS } from "../js/sim/frontier.js";
 import { project,preview } from "../js/sim/city.js";
 import { fordConfig, prepareLesson, missionConfig } from "../js/ui/mission-battle.js";
 import { prepareField, setupBattle } from "../js/sim/battle.js";
@@ -447,7 +447,7 @@ test("original orders, city ownership and economy survive upgrading a save exact
   const active={key:"old-field",kind:"attack",turn:4,target:1,foe:4,revision:1,
     own:[["spearmen",100]],enemy:[["archers",12]],title:"Take Westford"};
   const w={version:2,clock:100,rulers:roster.map((p,i)=>({...p,log:[],active:i?null:active,turn:4})),
-    cities:found(roster,0).cities.map(c=>({...c,level:5,grain:60}))};
+    cities:found(roster,0).cities.slice(0,12).map(c=>({...c,level:5,grain:60}))};
   w.cities[1].revision=1;w.cities[1].owner=4;
   upgradeWorld(w,200);
   assert.equal(w.cities[1].owner,4);
@@ -558,7 +558,7 @@ test("only direct roads permit attacks, raids and defensive orders, even with a 
   const old=orders(w,0)[0];
   w.cities[1].owner=2;
   assert.equal(muster(w,0,old.key,"old"),null);
-  assert.deepEqual(orders(w,0).map(m=>m.target),[1,1]);
+  assert.deepEqual(orders(w,0).map(m=>m.target),[1,24,27,1]);
   w.cities[1].owner=0;
   const k=muster(w,0,old.key,"capture");
   resolve(w,0,k.key,0,[0,0]);
@@ -590,4 +590,90 @@ test("autonomous towns pursue their paths offline without spending army reserves
   assert.equal(c.build.walls,2);assert.equal(c.build.bows,2);assert.equal(c.build.hall,3);
   assert.equal(project(c),null);assert.ok(r.stock.gold>=520);
   assert.equal(act("guilds"),null);assert.equal(project(c).id,"market");
+});
+
+test("36 distinct sites, six protected capitals and a route to every industry",()=>{
+  const w=found(roster,0);
+  assert.equal(w.cities.length,36);
+  assert.equal(new Set(w.cities.map(c=>c.name)).size,36);
+  assert.equal(lands(w,FREE).length,24);
+  const sites=new Set();
+  for(const [target,town] of w.cities.entries()){
+    const {site}=townSiege({site:settlement(town),target,kind:"attack",own:[]});
+    assert.ok(map.water(site.x,site.y)<.04,town.name);
+    sites.add(site.x+","+site.y);
+  }
+  assert.equal(sites.size,36);
+  for(let p=0;p<6;p++){
+    for(const k of Object.keys(BONUS)){
+      const routes=supplyRoutes(w,p,k);
+      assert.ok(routes.length,k);
+      if(k==="iron"||k==="horses")assert.equal(routes[0].length,2);
+      let previous=0;
+      for(const path of routes){
+        assert.ok(previous<=path.length);
+        previous=path.length;
+        assert.equal(w.cities[path[0]].owner,p);
+        assert.equal(w.cities[path.at(-1)].resource,k);
+        assert.ok(orders(w,p).some(m=>m.kind==="attack"&&m.target===path[1]));
+        for(const [i,dest] of path.entries())if(i){
+          assert.ok(!w.cities[dest].capital);
+          assert.ok(ROADS.some(e=>e.includes(path[i-1])&&e.includes(dest)));
+        }
+      }
+    }
+    assert.ok(orders(w,p).every(m=>m.foe!==FREE||m.kind==="attack"));
+  }
+});
+
+test("capturing a pasture and a mine supplies a real, paid order for knights",()=>{
+  const w=found(roster,0), r=w.rulers[0];
+  const knights=()=>recruit(w,0,{city:0,item:"knights"},w.clock);
+  w.cities[0].build.barracks=3;
+  r.stock.iron=0;
+  assert.match(knights(),/6 iron, 8 horses/);
+  grow(w,SHIFT*5);
+  assert.equal(r.stock.iron+r.stock.horses,0);
+  for(const k of ["horses","iron"]){
+    const [,target]=supplyRoutes(w,0,k)[0];
+    assert.ok(manage(w,0,{city:target,item:"guilds"}));
+    const attack=orders(w,0).find(m=>m.target===target);
+    assert.equal(attack.foe,FREE);
+    const op=muster(w,0,attack.key,k,{troops:{spearmen:40}});
+    assert.equal(op.site.resource,k);
+    assert.ok(resolve(w,0,k,0,[0,4]));
+    assert.equal(r.stock[k],BONUS[k]);
+    assert.equal(w.cities[target].owner,0);
+    assert.equal(manage(w,0,{city:target,item:"gold"}),null);
+    assert.equal(output(w.cities[target])[k],BONUS[k]);
+  }
+  assert.match(knights(),/4 horses/);
+  grow(w,w.clock+SHIFT);
+  assert.equal(knights(),null);
+  assert.equal(r.stock.horses,0);
+  assert.equal(r.stock.iron,6);
+  grow(w,w.clock+60000);
+  assert.equal(r.army.knights,8);
+});
+
+test("version 3 migration preserves reservations and refunds old three-resource queues",()=>{
+  const w=found(roster,0);
+  const pending=muster(w,0,orders(w,0)[0].key,"old");
+  assert.equal(recruit(w,2,{city:5,item:"spearmen"},0),null);
+  w.version=3; w.cities.length=12;
+  for(const stock of [...w.rulers.map(r=>r.stock),w.cities[5].queue[0].cost]){
+    delete stock.iron;delete stock.horses;
+  }
+  for(const c of w.cities)delete c.resource;
+  const saved=structuredClone(w);
+  upgradeWorld(w,2000);
+  assert.equal(w.version,4);
+  assert.deepEqual(w.rulers[0].active,saved.rulers[0].active);
+  assert.equal(w.cities.length,36);
+  assert.equal(w.clock,saved.clock);
+  assert.ok(resolve(w,0,pending.key,0,[0,1]));
+  assert.deepEqual(w.rulers[2].stock,{gold:520,grain:300,timber:390,iron:8,horses:0});
+  const copy=structuredClone(w);
+  upgradeWorld(w,3000);
+  assert.deepEqual(w,copy);
 });

@@ -1,12 +1,13 @@
 // The city view exposes policies only. All work and construction belong to the server.
 import { WORKS, FOCUS, RES, output, settlement, SHIFT } from "../sim/kingdom.js";
+import { speciality } from "./atlas.js";
 import { PATHS, DEFENCES, POLICY, preview } from "../sim/city.js";
 
 export const groups={paths:"Development",defence:"Defences",focus:"Production"};
 export function cityView(w,id,group,{choose,money,icon}) {
   const c=w.cities[id],b=c.build,forecast=preview(c),site=settlement(c);
   const income=output(c);
-  const yields=t=>RES.map(k=>money(k,"+"+t[k])).join("");
+  const yields=t=>RES.filter(k=>t[k]).map(k=>money(k,"+"+t[k])).join("");
   const days=site.provision;
   const guards=site.guards.reduce((n,[,v])=>n+v,0);
   function option(key,chosen,name,detail,tag="") {
@@ -16,7 +17,7 @@ export function cityView(w,id,group,{choose,money,icon}) {
   }
   function settings() {
     if(group==="focus")return `<p class="hint">Every five minutes, ${c.name} sends these resources to your treasury, even while you’re away.</p>
-      ${Object.entries(FOCUS).map(([key,name])=>option(key,c.focus,name,key==="mixed"?"A little of each":"+20 "+({gold:"gold",grain:"grain",timber:"timber"})[key],`<span class="rates">${yields(output({...c,focus:key}))}</span>`)).join("")}`;
+      ${Object.entries(FOCUS).map(([key,name])=>option(key,c.focus,name,key==="mixed"?"+5 gold, grain and timber":"+20 "+({gold:"gold",grain:"grain",timber:"timber"})[key],`<span class="rates">${yields(output({...c,focus:key}))}</span>`)).join("")}`;
     const civil=group==="paths",plans=civil?PATHS:DEFENCES;
     return `<p class="hint">${civil?"Choose what the town builds first. The builders alternate between development and defences.":"Choose how the garrison prepares. Your first upgrade follows this plan, then the builders alternate."}</p>
       ${Object.entries(plans).map(([key,plan])=>{
@@ -36,6 +37,7 @@ export function cityView(w,id,group,{choose,money,icon}) {
         ${[["turn","Rotate","↻"],["in","Zoom in","+"],["out","Zoom out","−"],["reset","Reset view",icon("view")]].map(([k,name,txt])=>`<button data-view-city="${k}" title="${name}" aria-label="${name}">${txt}</button>`).join("")}
         </div>
       </div>
+      <div class="k-spoils">${speciality(c.resource)} included below</div>
       <div class="town-yields"><span>${FOCUS[c.focus]} · <time data-time="${w.clock+SHIFT}"></time></span>${yields(income)}</div>
       <div class="work-ledger">
         <div class="overline">${icon("vale")} Town works ${first?"<small>Automatic</small>":""}</div>
