@@ -16,7 +16,7 @@ export function cityView(w,id,group,{choose,money,icon}) {
     </button>`;
   }
   function settings() {
-    if(group==="tech")return technology(w,c,money);
+    if(group==="tech")return technology(w,c,money,icon);
     if(group==="focus")return `<p class="hint">Every five minutes, ${c.name} sends these resources to your treasury, even while you’re away.</p>
       ${Object.entries(FOCUS).map(([key,name])=>option(key,c.focus,name,key==="mixed"?"+5 gold, grain and timber":"+20 "+({gold:"gold",grain:"grain",timber:"timber"})[key],`<span class="rates">${yields(output({...c,focus:key}))}</span>`)).join("")}`;
     const civil=group==="paths",plans=civil?PATHS:DEFENCES;
@@ -64,7 +64,7 @@ export function cityView(w,id,group,{choose,money,icon}) {
   </div>`;
 }
 
-function technology(w,c,money) {
+function technology(w,c,money,icon) {
   const cost=price=>Object.entries(price).map(([k,n])=>money(k,n)).join("");
   const keys=c.school?[c.school]:Object.keys(SCHOOLS);
   return `<p class="hint">${c.school?"Research continues while your builders work. The city keeps its discoveries if conquered.":"Choose one permanent specialty for this city. Each discovery adds buildings and unlocks a local advantage. You pay once per tier."}</p>
@@ -72,6 +72,7 @@ function technology(w,c,money) {
       const school=SCHOOLS[key],job=research(c,key),need=job?shortages(w.stock,job.cost):[];
       return `<article class="school ${key}"><header>${icon(({exchange:"vale",forge:"swords",stud:"campaign"})[key])}
           <div><b>${school.name}</b><small>${school.landmark}</small></div><span>${c.rank||0} / 3</span></header>
+        <button class="look" data-tour="${key}">Preview completed district ↗</button>
         <ol>${school.steps.map(([name,benefit,price],i)=>{
           const learned=c.rank>i,active=job?.tier===i+1;
           return `<li class="${learned?"learned":active?"current":""}"><span>${learned?"✓":i+1}</span><div>

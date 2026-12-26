@@ -309,3 +309,9 @@ main:has(#kingdom:not([hidden]) .council) { width:min(1260px,100%); }
   .researching .borough { position:sticky; top:10px; align-self:start; }
   .researching .town-scene { min-height:clamp(350px,49vh,590px); }
 }
+.town-name button[data-tour] { pointer-events:auto; padding:6px 10px; background:#101b1eea; color:var(--gold); }
+.school .look { display:block; padding:3px 0; font:13px var(--ui); color:var(--metal); background:none; border:0; }
+@media(max-width:620px) {
+  .town-scene:has([data-tour]) .tour-tools { top:10px; bottom:auto; }
+  .town-scene:has([data-tour]) .town-name { max-width:95%; }
+}

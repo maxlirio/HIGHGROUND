@@ -46,7 +46,7 @@ async function model(name) {
 }
 (async()=>{
   for(const name of ["house_a","house_b","house_c","town_hall","barracks","watchtower","market","mill","granary",
-     "lumber_camp","siege_workshop","gatehouse","wall_stone_straight","shell_keep","concentric_castle","pine","stables","blacksmith","temple","archery_range","weaver","tithe_barn"])await model(name);
+     "lumber_camp","siege_workshop","guildhall","mint","lists","cathedral","palace","university","pine","stables","blacksmith","temple","archery_range","weaver","tithe_barn"])await model(name);
   const json=Buffer.from(JSON.stringify(output)),header=Buffer.concat([json,Buffer.alloc((4-json.length%4)%4,32)]);
   const size=28+header.length+buffer.byteLength;
   fs.writeFileSync("assets/ui/town.glb",Buffer.concat([Buffer.from("glTF"),word(2),word(size),word(header.length),Buffer.from("JSON"),header,word(buffer.byteLength),word(0x004e4942),...chunks]));

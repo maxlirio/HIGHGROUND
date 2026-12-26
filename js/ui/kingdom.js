@@ -1,7 +1,7 @@
 import { cityView } from "./city-management.js";
 import { speciality, war, income } from "./atlas.js";
 import { supplyRoutes } from "../sim/frontier.js";
-import { PATHS,DEFENCES,POLICY,project } from "../sim/city.js";
+import { SCHOOLS,PATHS,DEFENCES,POLICY,project } from "../sim/city.js";
 import { icon } from "./insignia.js";
 import { TROOPS, MACHINES, RES, FOCUS, SHIFT, offer, shortages, FIELD_LIMIT, ENGINE_LIMIT, countCrew, provisions } from "../sim/kingdom.js";
 import { bannerById,drawBanner } from "./heraldry.js";
@@ -100,7 +100,7 @@ export function council(el,signal,{login,signOut}) {
   const url=new URLSearchParams(location.search);
   let snapshot="",w, mine=Number(url.get("town")??-1), tab=url.has("warMap")?"war":"town", group="paths", mode="attack";
   let busy=false, serial=0, message="", pick=null, send=null, offset=0, polling=false;
-  let display,loading;
+  let display,loading,tour="";
   const plan={goal:"knights",resource:"",destination:null};
   async function paint() {
     const host=el.querySelector("[data-model]");
@@ -111,7 +111,11 @@ export function council(el,signal,{login,signOut}) {
       loading??=import("./town-view.js").then(m=>m.townDisplay());
       display=await loading;
       if(signal.aborted||!host.isConnected)return;
-      display.mount(host,id,site);
+      if(tour&&group==="tech"&&tab==="town"){
+        display.mount(host,id,{...site,school:tour,rank:3},true);
+        const label=host.querySelector(".town-name");
+        label.innerHTML=`<small>Preview · ${SCHOOLS[tour].name}</small><h3>${SCHOOLS[tour].landmark}</h3><button data-tour="">Return to current city</button>`;
+      }else display.mount(host,id,site);
       host.querySelector(".model-load")?.remove();
     } catch(err) {
       if(!host.isConnected)return;
@@ -252,6 +256,13 @@ export function council(el,signal,{login,signOut}) {
       if(confirm("Cancel the old field battle? No troops or territory will be lost."))transact("cancelLegacy",{key:w.missions[0].key},()=>setTimeout(refresh,0));
       return;
     }
+    if("tour" in d) {
+      tour=d.tour;
+      draw();
+      el.querySelector(".town-scene")?.scrollIntoView({block:"nearest"});
+      return;
+    }
+    if("group" in d||"item" in d||"town" in d||"tab" in d||"resource" in d)tour="";
     if("viewCity" in d){display?.move(d.viewCity);return;}
     if("resource" in d) {
       plan.resource=d.resource;plan.destination=null;mode="attack";

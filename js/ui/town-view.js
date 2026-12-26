@@ -82,6 +82,12 @@ function layout(id,plan) {
     const name=b.kind==="house"?["house_a","house_b","house_c"][i%3]:b.kind;
     put(name,b.side,b.forward,1,b.rotation-Math.PI/2);
   }
+  // Rows of trees along the outer lanes give the different wards an edge.
+  for(const sign of [-1,1])for(let j=0;j<19;j++) {
+    const x=sign*(109+rand()*2),z=j*8-72;
+    if(plan.buildings.every(b=>Math.hypot(x-b.side,z-b.forward)>10))
+      put("pine",x,z,.5+rand()*.34,rand()*6);
+  }
   for(let i=0;i<400;i++){
     const a=rand()*Math.PI*2,r=164+rand()*80;
     const x=r*Math.sin(a),z=r*Math.cos(a);
@@ -142,15 +148,16 @@ export async function townDisplay() {
     }
     timer=setTimeout(refresh,250);
   }
-  let yaw=.42,zoom=1,current="",id=-1,disposed=false,drag;
+  let yaw=.58,zoom=1,current="",id=-1,disposed=false,drag,focus=false;
   function draw() {
     const {clientWidth:w,clientHeight:h}=canvas;
     if(disposed||!w||!h)return;
-    const half=Math.max(98,148*h/w)/zoom;
+    const half=Math.max(107,156*h/w)/zoom;
     renderer.setSize(w,h,false);
     Object.assign(camera,{left:-half*w/h,right:half*w/h,top:half,bottom:-half});
-    camera.position.set(315*Math.sin(yaw),276,315*Math.cos(yaw));
-    camera.lookAt(0,2,0);camera.updateProjectionMatrix();
+    const z=focus?-108:0;
+    camera.position.set(315*Math.sin(yaw),244,z+315*Math.cos(yaw));
+    camera.lookAt(0,2,z);camera.updateProjectionMatrix();
     renderer.render(scene,camera);
   }
   function clear(){for(const mesh of [...town.children]){town.remove(mesh);mesh.dispose();}}
@@ -163,12 +170,17 @@ export async function townDisplay() {
   canvas.onlostpointercapture=()=>{drag=null;};
   canvas.oncontextmenu=e=>e.preventDefault();
   return {
-    mount(host,index,site) {
+    mount(host,index,site,tour=false) {
       if(disposed)return;
       const key=JSON.stringify([index,site.build,site.school,site.rank]);
+      if(tour!==focus||id!==index) {
+        focus=tour;id=index;
+        yaw=focus?2.92:.58;
+        zoom=focus?1.35:1;
+      }
       if(key!==current) {
         clear();
-        if(id!==index){id=index;yaw=.42;zoom=1;}
+
         fort(castleType(site));
         const C=world.castles[0], plan=districtPlan(index,site,C.gates[0].x);
         floor.material.map?.dispose();floor.material.map=landscape(index,plan,world);
@@ -194,7 +206,7 @@ export async function townDisplay() {
       draw();
     },
     move(how){
-      if(how==="reset"){zoom=1;yaw=.42;}
+      if(how==="reset"){zoom=focus?1.35:1;yaw=focus?2.92:.58;}
       if(how==="in"||how==="out")zoom=Math.max(.9,Math.min(3,zoom+(how==="in" ? .25 : -.25)));
       if(how==="turn")yaw+=Math.PI/4;
       draw();

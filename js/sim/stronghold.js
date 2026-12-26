@@ -43,7 +43,13 @@ export function districtPlan(target,site,gateSide) {
   if(b.mill)plot("mill",-101,35);
   if(b.lumber)plot("lumber_camp",-98,-38);
   if(b.stores)plot("granary",-102,4);
-  if(b.stores>=2)plot("tithe_barn",-150,-14);
+  if(b.stores>=2)plot("tithe_barn",-106,64);
+  if(site.capital)plot("palace",-160,0);
+  else if(site.resource==="gold")plot("mint",-146,0);
+  else if(site.resource==="horses")plot("stables",-149,0);
+  else if(site.resource==="iron")plot("siege_workshop",-148,0);
+  else if(site.resource==="grain")plot("granary",-148,0);
+  else plot("lumber_camp",-148,0);
   plot("temple",-105,-71);
   // A single curtain has room for cottages along the inside of the ring road.
   if(b.walls<2)for(const flank of [-1,1])for(let n=0;n<6;n++)
@@ -67,17 +73,20 @@ export function districtPlan(target,site,gateSide) {
   if(rank) {
     // Beyond the back street, clear of the ditch and the gate approach.
     const stages={
-      forge:[["blacksmith","blacksmith"],["siege_workshop","lumber_camp"],["watchtower","watchtower"]],
-      stud:[["stables","granary"],["stables","stables"],["archery_range","barracks"]],
-      exchange:[["market","weaver"],["barracks","market"],["town_hall","temple"]]
+      forge:[["blacksmith","blacksmith"],["siege_workshop","watchtower"],["university","watchtower"]],
+      stud:[["stables","granary"],["lists","stables"],["archery_range","barracks"]],
+      exchange:[["guildhall","weaver"],["barracks","market"],["cathedral","mint"]]
     }[school];
-    for(let k=0;k<rank;k++)for(const side of [-1,1])
-      plot(stages[k][side>0?1:0],-151,side*(40+28*k),side<0?0:Math.PI);
+    // The tiltyard and minster run along a whole block of the upper town.
+    const positions={forge:[-45,-77,-110],stud:[-45,-98,-155],exchange:[-45,-73,-124]}[school];
+    for(let k=0;k<rank;k++){
+      plot(stages[k][0],-157,positions[k]);
+      plot(stages[k][1],-154,44+k*28,Math.PI);
+    }
   }
   // Paint the same lanes and garden plots used by the free-building campaign.
   const lanes=[],plots=[];
-  const xy=([u,v])=>[u,v];
-  const lane=(width,...pts)=>lanes.push({width,pts:pts.map(xy)});
+  const lane=(width,...pts)=>lanes.push({width,pts});
   const box=(a,b,x,y)=>[[a,b],[x,b],[x,y],[a,y]].map(xy);
   const front=b.walls===2?91:65;
   lane(10,[front-18,gateSide],[front,gateSide],[148,0],[246,5],[370,-12]);
@@ -99,8 +108,9 @@ export function districtPlan(target,site,gateSide) {
       plots.push({toft:box(u,S(87),u+29,S(106)),croft:box(u,S(66),u+29,S(77))});
     }
   }
-  if(rank)lane(8,[-104,55],[-136,55],[-136,-55],[-104,-55]);
-  if(rank>1)for(const s of [-1,1])lane(6,[-136,s*55],[-136,s*101],[-74,s*110]);
+  lane(6,[-104,55],[-134,55],[-134,-55],[-104,-55]);
+  if(rank>1)for(const s of [-1,1])lane(6,[-134,s*55],[-134,s*111],[-74,s*110]);
+  if(rank>=2)lane(5,[-134,mirror*-111],[-134,mirror*(school==="forge"?125:163)]);
   return {buildings,lanes,plots};
 }
 

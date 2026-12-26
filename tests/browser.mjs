@@ -153,6 +153,11 @@ try {
     await page.locator(".policies [data-group=tech]").click();
     assert.equal(await page.locator(".school").count(),3);
     await capture("technology");
+    await page.locator("[data-tour=exchange]").click();
+    await visible(".town-scene canvas[data-models*=cathedral]");
+    await capture("grand-exchange");
+    await page.locator(".town-scene [data-tour]").click();
+    await visible(".town-scene canvas:not([data-models*=cathedral])");
     await page.locator(".policies [data-group=paths]").click();
     await page.locator("[data-view-city=turn]").click();
     await page.locator("[data-item=crafts]").click();
