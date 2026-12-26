@@ -731,7 +731,7 @@ test("a bow clears the parapet, a bolt strikes it, and a breach passes the bolt"
   assert.ok(!arrow.blocked&&arrow.tI>1.6);
   for(let y=32;y>28.5;y-=.1){
     const u=(90-y)/76;
-    assert.ok(arrow.h0*(1-u)+arrow.h1*u+4*u*(1-u)*arrow.apex>p.walkH+.95);
+    assert.ok(arrow.h0*(1-u)+arrow.h1*u+4*u*(1-u)*arrow.apex>p.h);
   }
   assert.ok(bolt.blocked&&bolt.tI<1.6&&bolt.y>30);
   const cs={flights:[bolt]};

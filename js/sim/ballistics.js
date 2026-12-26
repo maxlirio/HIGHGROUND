@@ -226,6 +226,7 @@ function friendsNear(cs, team, x, y) {
 // The same parabola as battlefx. Test the dispersed shot, including any
 // intervening ring. A bow can trade speed for elevation within its draw limit.
 // A flat shot or an impossible lob ends at the first piece of stone instead.
+const eaves = {hall:7,chapel:7.5,stable:4,kitchen:5};
 const elevation = (w,i) => i >= 0 ? (w.levelH?.(i) || w.siege?.climbH?.get(i) || 0) : 0;
 export function castleFlight(w, f, up, targetUp) {
   const dx = f.x-f.x0, dy = f.y-f.y0, distance = Math.hypot(dx,dy);
@@ -257,11 +258,16 @@ export function castleFlight(w, f, up, targetUp) {
         break;
       }
       if (!p) continue;
-      const base=w.map.h(x,y), floor=p.floors?.at(-1) ?? p.walkH ?? p.h;
-      if (!floor) continue;
+      const base=w.map.h(x,y), floor=p.floors?.at(-1) ?? p.walkH;
+      // A man standing on a parapet can shoot through its embrasures.
+      // A shot passing over another wall has to clear the merlons.
+      const atEnd = floor && (Math.abs(up-floor)<.3 && u*distance<8 ||
+        Math.abs(targetUp-floor)<.3 && (1-u)*distance<8);
+      const stone=atEnd ? floor+.95 : p.h ?? eaves[p.kind]+p.d/2*(p.kind==="chapel"?1.2:.8);
+      if (!Number.isFinite(stone)) continue;
       const line=h0+diff*u, weight=4*u*(1-u), z=line+weight*arc;
       if (passage && z<base+4) continue;
-      const top=base+floor+.95;
+      const top=base+stone;
       if (z>=top) continue;
       hit=Math.min(hit,u);
       required=Math.max(required,(top+.35-line)/Math.max(.0001,weight));

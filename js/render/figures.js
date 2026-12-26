@@ -1150,7 +1150,7 @@ export function makeFigures(scene, map, { cap = 4096, base = "", lod1At = LOD1_A
         // a change to the mounted facing rule which cannot be judged without watching it move. It is baked and
         // waiting.)
         const company = w.units.get(S.unit[i]);
-        const takingCover = company?.stance && !mounted && !fighting && !S.posture[i];
+        const takingCover = company?.stance && !climbing && !mounted && !fighting && !S.posture[i];
         if (takingCover && F.idx.idle_cover !== undefined) clip = "idle_cover";
         if (takingCover && company.stance === "prone" && F.idx.fall_fwd !== undefined) {
           // Reuse the braced, face-down part of the baked motion, without a death or injury state.
@@ -1162,7 +1162,7 @@ export function makeFigures(scene, map, { cap = 4096, base = "", lod1At = LOD1_A
           phase = Math.min(1-1/C.frames, 0.71 + 0.016*Math.sin(now*2+nm), Math.max(0,elapsed)*1.28);
         }
         const shootClip = mounted ? (F.idx.ride_shoot !== undefined ? "ride_shoot" : null) : (F.idx.shoot !== undefined ? "shoot" : null);
-        if (shootClip && !takingCover && (still || mounted)) {
+        if (shootClip && !climbing && !takingCover && (still || mounted)) {
           if (S.nextShot[i] !== m.nsPrev[i]) { if (m.nsPrev[i] > 0 && S.nextShot[i] > m.nsPrev[i]) m.loose[i] = m.nsPrev[i]; m.nsPrev[i] = S.nextShot[i]; }
           const C = F.clip[shootClip], dd = C.frames / C.fps, L = (C.loose ?? 0.5) * dd, R = mounted ? null : F.clip.reload;
           // A reload deadline is not a release. Use the shot the simulation actually fired,
@@ -1182,7 +1182,7 @@ export function makeFigures(scene, map, { cap = 4096, base = "", lod1At = LOD1_A
           if (ci < 0) ci = variant(F, S, i, clip.replace("_cover", "")) >= 0 ? variant(F, S, i, clip.replace("_cover", "")) : F.idx.idle;
           const C = F.meta[ci];
           if (C.loop && lo?.sync && st === S_WORK && lo.M) phase = m.phase[i] = (((w.time - lo.M.t0) / dur(C)) % 1 + 1) % 1;   // (a stoop lands on the sim's pick-up)
-          else if (C.loop) phase = m.phase[i] = advance(C, m.clip[i] === ci ? m.phase[i] : (m.phase[i] || hash(i * 7919 + 1)), 0, dt, now, spd, jitter);
+          else if (C.loop) phase = m.phase[i] = advance(C, m.clip[i] === ci ? m.phase[i] : (m.phase[i] || hash(i * 7919 + 1)), 0, dt, now, climbing ? 1.1 : spd, jitter);
           else if (clip !== "shoot" && clip !== "ride_shoot" && clip !== "reload" && clip !== "ride_lower") { if (m.clip[i] !== ci) m.t0[i] = now; phase = advance(C, 0, m.t0[i], 0, now, 0, 1); }
           // (the stride played backwards: he steps back, he does not moonwalk — the stored phase flipped as he turns from
           // walking on to stepping back, so the pose carries on from the frame it was in)

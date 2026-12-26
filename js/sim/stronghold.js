@@ -87,7 +87,7 @@ export function districtPlan(target,site,gateSide) {
   // Paint the same lanes and garden plots used by the free-building campaign.
   const lanes=[],plots=[];
   const lane=(width,...pts)=>lanes.push({width,pts});
-  const box=(a,b,x,y)=>[[a,b],[x,b],[x,y],[a,y]].map(xy);
+  const box=(a,b,x,y)=>[[a,b],[x,b],[x,y],[a,y]];
   const front=b.walls===2?91:65;
   lane(10,[front-18,gateSide],[front,gateSide],[148,0],[246,5],[370,-12]);
   for(const sign of [-1,1]){
