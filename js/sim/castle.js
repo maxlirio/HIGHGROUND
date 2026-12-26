@@ -140,6 +140,13 @@ const LAYOUTS = {
 export const CASTLE_LAYOUTS = Object.fromEntries(Object.entries(LAYOUTS).map(([k, v]) => [k, { name: v.name, note: v.note }]));
 
 // ─────────────────────────────────────────────────────────────── building a castle
+export function castlePreview(layout) {
+  const map = {x0:-320, y0:-320, x1:320, y1:320, h:()=>0, water:()=>0};
+  const w = {map, teams:[{},{}], buildings:[], features:[]};
+  castleFromLayout(w, layout, {x:0, y:0, facing:-Math.PI/2, preview:true});
+  return w;
+}
+
 export function castleFromLayout(w, layout, a3, a4) {
   const opt = typeof a3 === "number" ? { ...(a4 || {}), team: a3 } : { ...(a3 || {}) };
   const L = typeof layout === "string" ? LAYOUTS[layout] : layout; if (!L) throw new Error("castle layout? " + layout);
@@ -170,7 +177,7 @@ export function castleFromLayout(w, layout, a3, a4) {
       const mids = (ring.mids || []).filter((m) => m.edge === k).sort((p, q) => p.t - q.t);
       for (const m of mids) {
         const a = poly[k], b = poly[(k + 1) % n], px = a[0] + (b[0] - a[0]) * m.t, py = a[1] + (b[1] - a[1]) * m.t, on = outN(k), r = m.r || (ring.towerR || DIMS.tower.r) * (m.kind === "tower" ? 0.9 : 1);
-        if (m.kind === "gatehouse") stations.push({ kind: "gatehouse", px, py, x: px, y: py, edge: k, t: m.t, w: m.w || DIMS.gate.w, d: m.d || DIMS.gate.d, on });
+        if (m.kind === "gatehouse") stations.push({ kind: "gatehouse", entry:m.role, px, py, x: px, y: py, edge: k, t: m.t, w: m.w || DIMS.gate.w, d: m.d || DIMS.gate.d, on });
         else stations.push({ kind: "tower", px, py, x: px + on[0] * r * DIMS.tower.project, y: py + on[1] * r * DIMS.tower.project, r, edge: k, t: m.t });
       }
     }
@@ -188,7 +195,7 @@ export function castleFromLayout(w, layout, a3, a4) {
         const hw = s.w / 2, pw = DIMS.gate.passage / 2, Rr = (hw - pw) / 2, b0 = -s.d * 0.42, b1 = s.d * 0.58, top = D.walkH + 5.5;
         const G = gframe(s.x, s.y, rot);
         const b = EC.placeBuilding(w, team, "gatehouse", s.x, s.y, rot, true);
-        Object.assign(b, { gx1: s.x - lu[0] * hw, gy1: s.y - lu[1] * hw, gx2: s.x + lu[0] * hw, gy2: s.y + lu[1] * hw, castle: C.id });
+        Object.assign(b, { entry:s.entry, gx1: s.x - lu[0] * hw, gy1: s.y - lu[1] * hw, gx2: s.x + lu[0] * hw, gy2: s.y + lu[1] * hw, castle: C.id });
         const mh = []; for (let k = 0; k < 4; k++) { const bb = b0 + 2 + k * (b1 - Rr - b0 - 3) / 3; mh.push({ x: G(0, bb)[0], y: G(0, bb)[1] }); }
         s.part = part({ kind: "gatehouse", ring: ring.id, x: s.x, y: s.y, rot, w: s.w, d: s.d, passage: DIMS.gate.passage, floors: [0, D.walkH, top], walkH: D.walkH, walkLvl: L_WALK, topLvl: L_TOP, h: top + 2,
           portcullis: DIMS.gate.portcullis, portcullises: [{ ...xy(G(0, b1 - Rr)), outer: true }, { ...xy(G(0, b0 + 0.6)), outer: false }], murderHoles: mh, machicolated: true, bid: b.id, ground, pw, R: Rr, b0, b1 });
@@ -205,7 +212,7 @@ export function castleFromLayout(w, layout, a3, a4) {
       if (t1 - t0 < 2) continue;
       const x0 = s0.px + u[0] * t0, y0 = s0.py + u[1] * t0, x1 = s0.px + u[0] * t1, y1 = s0.py + u[1] * t1;
       const b = EC.placeWall(w, team, "stone_wall", x0, y0, x1, y1, true);
-      Object.assign(b, { featType: "curtain_wall", wallH: D.h, walkH: D.walkH, wallTh: D.th, castle: C.id });
+      Object.assign(b, { edge:s0.edge, featType: "curtain_wall", wallH: D.h, walkH: D.walkH, wallTh: D.th, castle: C.id });
       const nm = EC.wallModules(b);
       const cp = part({ kind: "curtain", ring: ring.id, x0, y0, x1, y1, th: D.th, h: D.h, height: D.h, walkH: D.walkH, walkLvl: L_WALK, bid: b.id, mods: nm, ground, hoard: false });
       // the walk: one edge per module, on top of the wall behind the parapet (inward of the centre line)
@@ -339,6 +346,7 @@ export function castleFromLayout(w, layout, a3, a4) {
   const M = w.map; C._.bbox = [Math.max(M.x0, bbx[0] - pad), Math.max(M.y0, bbx[1] - pad), Math.min(M.x1, bbx[2] + pad), Math.min(M.y1, bbx[3] + pad)];
   for (const p of C.parts) for (const q of p.rsegs || []) for (const [x, y] of [[q.x0, q.y0], [q.x1, q.y1]]) { const B = C._.bbox; B[0] = Math.max(M.x0, Math.min(B[0], x - 20)); B[1] = Math.max(M.y0, Math.min(B[1], y - 20)); B[2] = Math.min(M.x1, Math.max(B[2], x + 20)); B[3] = Math.min(M.y1, Math.max(B[3], y + 20)); } // (a moat led on to the river)
   carveCastle(w.map, C); // the ditches and moats dug into the land (js/sim/earthworks.js)
+  if (opt.preview) return C; // Geometry only, with no live battle systems.
   installHooks(w);
   syncBuildingFeatures(w);
   for (const Lk of C.links) prepLink(C, Lk);
@@ -574,6 +582,16 @@ function refresh(w, C, force = false) {
     const p = T.L.part !== undefined ? C.parts[T.L.part - 1] : null;
     if (p?.kind === "tower" && T.L.src === "castle") { const b = bOf(p.bid); T.L.blocked = !!b?.ruin; }
     if (p?.kind === "postern") T.L.blocked = !p.open;
+  }
+  // Breaching a wall or lifting a portcullis renumbers the connected
+  // regions. Keep existing destinations reachable without another order.
+  const M=w.castleM;
+  if(M)for(const u of w.units.values())if(u.cst?.castle===C)for(const i of u.members) {
+    const g=M.goal[i];
+    if(g?.lvl===0 && g.cell>=0) {
+      g.region=G.region[g.cell];
+      M.via[i]=null;
+    }
   }
   linkEnds(C); dirty(C);
   return true;

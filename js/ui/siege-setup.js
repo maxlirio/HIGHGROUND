@@ -11,7 +11,7 @@ import { LAYOUTS, SEASONS, PROVISION, FORCES, forcesOf, castleSite, approachOf, 
 import { siegePack } from "../sim/eras/siege-packs.js";
 import { DEFAULT_ERA, eraOf } from "../sim/eras.js";
 import { valeMap, w2c, mapLabels } from "./vale-map.js";
-import { mapSelectHTML, wireMapSelect } from "./map-pick.js";
+import { mapSelectHTML, wireMapSelect, warMenuLink } from "./map-pick.js";
 import { glyphSVG } from "./glyphs.js";
 import { drawBanner } from "./heraldry.js";
 
@@ -60,7 +60,7 @@ export function chooseSiege(el, { map, banners, places, castleApi = null, era = 
         </div>
         <div class="bs-right sg-right"></div>
       </div>
-      <div class="bs-foot"><button data-random title="A castle, the forces and the season at random">⚄ A random siege</button><span class="bs-warn"></span><button data-go class="on">Begin the siege ▸</button></div></div>`;
+      <div class="bs-foot">${warMenuLink()}<button data-random title="A castle, the forces and the season at random">⚄ A random siege</button><span class="bs-warn"></span><button data-go class="on">Begin the siege ▸</button></div></div>`;
     el.querySelector(".bs-arms .mine").append(drawBanner(banners[0], 36, 45)); el.querySelector(".bs-arms .theirs").append(drawBanner(banners[1], 36, 45));
     const base = el.querySelector("canvas.base"), over = el.querySelector("canvas.over"), og = over.getContext("2d");
     base.getContext("2d").drawImage(valeMap(map, PX), 0, 0);

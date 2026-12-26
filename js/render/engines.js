@@ -188,15 +188,21 @@ export function makeEngines(scene, map, fx) {
     debris.length = nd; chips.count = nd; chips.instanceMatrix.needsUpdate = true;
     // ladders against the walls: foot 1.6 m out from the wall's face, head at the wall-walk
     const L = Z.ladders || [];
-    while (ladders.pool.length < L.length) { let m = ladderMesh(); if (ladderSrc) { m = new THREE.Group(); const c = ladderSrc.scene.clone(true); c.rotation.x = Math.PI / 2; m.add(c); } ladders.pool.push(m); ladders.group.add(m); } // (ladder.glb stands along glTF +Y: turned to lie along +Z like the placeholder, which lookAt aims)
+    while (ladders.pool.length < L.length) { let m = ladderMesh(); if (ladderSrc) { m = new THREE.Group(); const c = ladderSrc.scene.clone(true); c.rotation.x = Math.PI / 2; m.add(c); m.userData.length = 7; } ladders.pool.push(m); ladders.group.add(m); } // (ladder.glb stands along glTF +Y: turned to lie along +Z like the placeholder, which lookAt aims)
     ladders.pool.forEach((m, k) => {
       const l = L[k]; m.visible = !!l; if (!l) return;
-      const cw = w.castleWallAt?.(l.x, l.y); // a castle curtain (js/render/castle.js): its head rests on the parapet at the wall-walk
-      const hx = l.x + l.nx * (cw ? cw[1] : 0), hy = l.y + l.ny * (cw ? cw[1] : 0), out = cw ? 2.6 : 1.6;
-      const fx0 = hx + l.nx * out, fy0 = hy + l.ny * out, g = map.h(fx0, fy0), H = cw ? cw[0] + 0.9 : (l.h || 4) + 0.6, len = Math.hypot(H + map.h(hx, hy) - g, out);
-      m.position.set(fx0, g, -fy0);
-      if (l.up) { m.lookAt(hx, map.h(hx, hy) + H, -hy); m.scale.set(1, 1, ladderSrc ? len / 7 : len); }
-      else { m.lookAt(fx0 + l.nx * 5, g, -(fy0 + l.ny * 5)); m.scale.set(1, 1, ladderSrc ? len / 7 : len); }
+      // Same anchors as the file and the climber. Pivot at the planted foot,
+      // from shoulder height, swinging past vertical onto the parapet.
+      const face = l.face ?? 0, foot = l.foot ?? 1.9;
+      const hx = l.x + l.nx*face, hy = l.y + l.ny*face;
+      const x = l.x + l.nx*foot, y = l.y + l.ny*foot, ground = map.h(x,y);
+      const rise = map.h(hx,hy) + l.h + .9 - ground, run = foot-face, len = Math.hypot(rise,run);
+      const progress = l.up ? 1 : THREE.MathUtils.smoothstep(w.time, l.lift, l.lift + l.raiseS);
+      const angle = THREE.MathUtils.lerp(Math.atan2(1.5,len), Math.atan2(rise,-run), progress);
+      const reach = Math.cos(angle)*len;
+      m.position.set(x,ground,-y);
+      m.lookAt(x+l.nx*reach, ground + Math.sin(angle)*len, -(y+l.ny*reach));
+      m.scale.set(1,1,len/(m.userData.length || 1));
     });
   }
   const stats = () => ({ engines: shown.size, pending: pending.size, shots: stones.count + bolts.count, debris: debris.length });

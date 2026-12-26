@@ -65,7 +65,7 @@ function answerIfAI(w, G) {
   const T = G.terms; if (!T?.open) return;
   const answerer = T.from === G.att ? G.def : G.att;
   if (!G.aiOn[answerer]) return; // (the player answers: js/ui/siege-run.js)
-  if (answerer === G.def) SW.answerTerms(w, G, SW.hopeless(w, G) >= SAI.yield - 0.1);
+  if (answerer === G.def) SW.answerTerms(w, G, SW.hopeless(w, G) >= (G.cfg.town ? 0.44 : SAI.yield - 0.1));
   else SW.answerTerms(w, G, true); // a castle yielded is a castle won
 }
 
@@ -250,7 +250,19 @@ function assaultPlan(w, G, how, units) {
       const p = escPoint(tgt, 0.3); applyOrder(w, w.units.get(tw.unit), { kind: "advance", x: p.x, y: p.y });
       const party = first.shift(); if (party) { party.role = "towerParty"; party.towerFor = tw.id; party.towerAt = p; const g = SW.secGeom(G, tgt); issueOrder(w, [party.id], { kind: "move", x: p.x + g.nx * 30, y: p.y + g.ny * 30, pace: "quick" }); }
     }
-    if (how !== "tower") first.forEach((u, i) => { const p = escPoint(tgt, 0.55 + (i % 3) * 0.13); send(u, "escalade", p); });
+    if (how !== "tower") {
+      // One company per stretch, spreading out either side of the main attack.
+      const fronts = C.sections.filter(b => b.ring === tgt.ring && !b.waterSide && !b.ruin && (!G.cfg.site?.layout?.moat || !SW.moatBefore(w,G,b)))
+        .sort((a,b) => Math.hypot(a.x-tgt.x,a.y-tgt.y) - Math.hypot(b.x-tgt.x,b.y-tgt.y));
+      for (const u of first) {
+        const j = fronts.findIndex(b => {
+          const g = SW.secGeom(G,b);
+          return (u.ax-b.x)*g.nx + (u.ay-b.y)*g.ny > 0;
+        });
+        const stretch=j<0?tgt:fronts.splice(j,1)[0];
+        send(u, "escalade", escPoint(stretch,.5),G.cfg.town?{then:SW.secGeom(G,stretch).at(.5,-10)}:{});
+      }
+    }
     plan.main = { kind: "escalade", x: tgt.x, y: tgt.y };
   }
   // the ram at the gate, with a company waiting to go in when the leaves give
@@ -464,8 +476,16 @@ function garrisonThink(w, G) {
   // threats: where are the enemy's stormers going?
   const threats = [];
   for (const q of SW.breaches(G, "outer")) { const p = SW.modPoint(G, q.b, q.k); let n = 0; for (const u of G.units[G.att]) if (u.members.length && Math.hypot(u.ax - p.x, u.ay - p.y) < 90) n += u.members.length; if (n) threats.push({ kind: "breach", p, in: SW.modPoint(G, q.b, q.k, -10), face: Math.atan2(SW.secGeom(G, q.b).ny, SW.secGeom(G, q.b).nx), n: n * 1.5 }); }
-  const gate = C.gates.find((g) => g.ring === "outer");
-  if (gate) { const q = SW.gateGeomOut(G, gate); let n = 0; for (const u of G.units[G.att]) if (u.members.length && Math.hypot(u.ax - q.x, u.ay - q.y) < 60) n += u.members.length; if (n) threats.push({ kind: "gate", p: q, in: { x: q.x - q.nx * 14, y: q.y - q.ny * 14 }, face: Math.atan2(q.ny, q.nx), n: n * (SW.gateDown(gate) ? 1.6 : 0.6) }); }
+  for(const gate of C.gates) {
+    if(gate.ring!=="outer"&&(!G.cfg.town||!now.attIn))continue;
+    const q=SW.gateGeomOut(G,gate);
+    // A quieter flank gives less warning. The reserve has to cross the ward.
+    const alarm=gate.entry==="side"?32:60;
+    let n=0;
+    for(const u of G.units[G.att])if(u.members.length&&Math.hypot(u.ax-q.x,u.ay-q.y)<alarm)n+=u.members.length;
+    if(n)threats.push({kind:"gate",p:q,in:{x:q.x-q.nx*14,y:q.y-q.ny*14},
+      face:Math.atan2(q.ny,q.nx),n:n*(SW.gateDown(gate)?1.6:.6)});
+  }
   for (const u of G.units[G.att]) if (u.members.length && SW.insideCastle(w, G, u.ax, u.ay) && !SW.inKeep(G, u.ax, u.ay)) threats.push({ kind: "lodged", p: { x: u.ax, y: u.ay }, in: { x: u.ax, y: u.ay }, n: u.members.length * 2.5, unit: u.id });
   for (const u of G.units[G.att]) if (u.members.length && u.esc && u.esc.phase !== "approach") { const p = { x: u.esc.px, y: u.esc.py }; threats.push({ kind: "ladders", p, in: { x: p.x - u.esc.nx * 6, y: p.y - u.esc.ny * 6 }, face: Math.atan2(u.esc.ny, u.esc.nx), n: u.members.length }); }
   if (!threats.length) return;

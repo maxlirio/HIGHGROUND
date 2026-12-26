@@ -1,3 +1,4 @@
+import { clearStance } from "../sim/fieldcraft.js";
 // The player's commands, as plain data in and plain results out: the one place where what the player does touches
 // the sim. DOM-free, so the same module runs in the browser (the single-player shell, js/main.js, calls it directly) and
 // on the realm server (server/, one per team: every `cmd` message from that team's client is `cmds.apply(op, args)`).
@@ -47,7 +48,7 @@ import { setTask, taskOptions, broadSystem, TASK_IDS } from "../sim/broad.js";
 import * as CR from "../sim/couriers.js";                  // a villager sent with a letter to another house's keep
 import * as WF from "../sim/wildfire.js";                 // fire in the woods: trees, hedges, burnt ground (js/sim/wildfire.js) // broad tasks: "Gather wood", "Hunt", "Patrol the town" (right-click a company)
 
-export const ORDER_WORD = { man_walls: "To the walls", come_down: "Coming down", burn: "Burning it", sally: "Sallying out", "fire-gate": "Firing the gate", barricade: "Barricading", mine: "Mining", volley: "Volleys", loose: "Loose at will", holdfire: "Hold fire", move: "Marching", hold: "Holding", hunt: "Hunting", capture: "Capturing", fortify: "Fortifying", ambush: "Setting ambush", assault: "Assaulting", skirmish: "Skirmishing", scout: "Scouting", gather: "Gathering",
+export const ORDER_WORD = { man_walls: "To the walls", come_down: "Coming down", burn: "Burning it", sally: "Sallying out", "fire-gate": "Firing the gate", barricade: "Barricading", mine: "Mining", volley: "Volleys", loose: "Loose at will", holdfire: "Hold fire", move: "Marching", hold: "Holding", hunt: "Hunting", capture: "Capturing", fortify: "Fortifying", ambush: "Setting ambush", prone: "Taking cover", assault: "Assaulting", skirmish: "Skirmishing", scout: "Scouting", gather: "Gathering",
   bombard: "Bombarding", batter: "Battering", advance: "Advancing the tower", assemble: "Assembling", escalade: "Escalade", crew: "Manning the engine", build: "Building" };
 const SIEGE_ORDERS = new Set(["bombard", "batter", "advance", "assemble", "escalade", "crew"]);
 const WORK = new Set(["burn", "build", "gather"]);
@@ -409,7 +410,7 @@ export function makeCommands(w, team) {
       for (const u of us) {
         const tgt = tg.reduce((b, v) => (!b || Math.hypot(v.ax - u.ax, v.ay - u.ay) < Math.hypot(b.ax - u.ax, b.ay - u.ay) ? v : b), null);
         u.helping = null; u.burning = null;
-        if (ARMS[u.arm].missile) { if (u.fireMode === "hold") setFireMode(w, u, "will"); u.fireAt = tgt.id; u.fireStand = 0; u.atkForm = how?.formation || null; if (!u.tw && Math.hypot(tgt.ax - u.ax, tgt.ay - u.ay) > shotReach(w, u, tgt)) closing = Math.max(closing, Math.round(shotReach(w, u, tgt) * 0.95 / 5) * 5); }
+        if (ARMS[u.arm].missile) { if (w.fieldcraft) clearStance(u); if (u.fireMode === "hold") setFireMode(w, u, "will"); u.fireAt = tgt.id; u.fireStand = 0; u.atkForm = how?.formation || null; if (!u.tw && Math.hypot(tgt.ax - u.ax, tgt.ay - u.ay) > shotReach(w, u, tgt)) closing = Math.max(closing, Math.round(shotReach(w, u, tgt) * 0.95 / 5) * 5); }
         else { u.fireAt = null; issueOrder(w, [u.id], { kind: "assault", player: true, x: tgt.ax, y: tgt.ay, target: tgt.id, pace: how?.pace || (ARMS[u.arm].mounted ? "charge" : "quick"), ...(how?.formation ? { formation: how.formation } : {}) }); }
       }
       followShooters(w, PLAYER);

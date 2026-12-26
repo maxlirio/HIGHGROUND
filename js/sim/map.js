@@ -43,7 +43,7 @@ export function makeMap({ size, res, height, surface = null, surfaceKeys = [], w
   };
   // Line of sight between two eye points (eye heights in m above ground). Terrain only;
   // vegetation/buildings are added by the caller via `blockers(x,y)` returning extra obstruction height.
-  map.los = (x0, y0, e0, x1, y1, e1, blockers = null) => {
+  map.los = (x0, y0, e0, x1, y1, e1, blockers = null, onBlock = null) => {
     const z0 = map.h(x0, y0) + e0, z1 = map.h(x1, y1) + e1;
     const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.ceil(d / cell));
     for (let s = 1; s < n; s++) {
@@ -51,7 +51,7 @@ export function makeMap({ size, res, height, surface = null, surfaceKeys = [], w
       const line = z0 + (z1 - z0) * t;
       let g = map.h(x, y);
       if (blockers) g += blockers(x, y);
-      if (g > line) return false;
+      if (g > line) { onBlock?.(x,y); return false; }
     }
     return true;
   };

@@ -2,7 +2,7 @@
 import { DISPOSITIONS } from "../sim/legend.js";
 import * as EC from "../sim/economy.js";
 import { drawBanner } from "./heraldry.js";
-import { mapInfo, mapId, mapRowHTML, wireMapRow } from "./map-pick.js";
+import { mapInfo, mapId, mapRowHTML, wireMapRow, warMenuLink } from "./map-pick.js";
 
 export const DIFFICULTY = {
   easy:   { name: "Easy", value: 0.35, note: "A slow, careful lord. Time to learn the land." },
@@ -22,7 +22,7 @@ export function chooseMatch(el, mine, theirs) {
     try { diff = localStorage.getItem("hg.diff") || diff; disp = localStorage.getItem("hg.edisp") || disp; } catch { /* private mode */ }
     if (!DIFFICULTY[diff]) diff = "normal"; if (disp !== "random" && !DISPOSITIONS[disp]) disp = "random";
     const M = mapInfo();
-    el.innerHTML = `<div class="banner-pick start-pick"><div class="lg-kicker">HIGHGROUND · ${M.name}</div><h2>The season's war</h2>
+    el.innerHTML = `<div class="banner-pick start-pick">${warMenuLink()}<div class="lg-kicker">HIGHGROUND · ${M.name}</div><h2>The season's war</h2>
       <div class="sp-vs"><span class="sp-arms mine"></span><span class="sp-vs-t">${M.towns[0]} <small>against</small> ${M.towns[1]}</span><span class="sp-arms theirs"></span></div>
       <p>Grow your vill, muster your men and break ${M.towns[1]} before the year turns. You lose if your keep is ruined, your town falls, or no one is left to you.</p>
       ${mapRowHTML()}

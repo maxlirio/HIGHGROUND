@@ -15,7 +15,7 @@ import { FIELD, zonesOf, zonePoint, frameOf, surveyField, describeField, TROOPS,
 import { valeMap, w2c, c2w, mapLabels } from "./vale-map.js";
 import { glyphSVG } from "./glyphs.js";
 import { drawBanner } from "./heraldry.js";
-import { mapSelectHTML, wireMapSelect } from "./map-pick.js";
+import { mapSelectHTML, wireMapSelect, warMenuLink } from "./map-pick.js";
 
 export const MODERN = {
   defensive: "digs in and covers the approach", aggressive: "presses forward with armour",
@@ -103,7 +103,7 @@ export function chooseBattle(el, { map, banners, places, preset = null, era = DE
         </div>
         <div class="bs-right"></div>
       </div>
-      <div class="bs-foot"><button data-random title="A random field, hosts and weather — straight into it">⚄ Random battle</button><span class="bs-warn"></span><button data-go class="on">To the field ▸</button></div></div>`;
+      <div class="bs-foot">${warMenuLink()}<button data-random title="A random field, hosts and weather — straight into it">⚄ Random battle</button><span class="bs-warn"></span><button data-go class="on">To the field ▸</button></div></div>`;
     el.querySelector(".bs-arms .mine").append(drawBanner(banners[0], 36, 45)); el.querySelector(".bs-arms .theirs").append(drawBanner(banners[1], 36, 45));
     const base = el.querySelector("canvas.base"), over = el.querySelector("canvas.over"), og = over.getContext("2d");
     base.getContext("2d").drawImage(valeMap(map, PX), 0, 0);

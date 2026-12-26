@@ -139,13 +139,15 @@ export function makeAvatarUI({ w, camera, canvas, scene, map, PLAYER, groundAt, 
     hint.textContent = why || "Your lord takes the field here"; hint.classList.toggle("bad", !!why);
     hint.style.left = e.clientX + 16 + "px"; hint.style.top = e.clientY + 16 + "px"; hint.hidden = false;
   });
-  function placeAt(gp) {
+  function placeAt(gp, { follow = true } = {}) {
     const r = takeField(w, PLAYER, gp.x, gp.y);
     if (r.error) { toast(r.error); return false; }
     placing = false; btn.classList.remove("on"); hint.hidden = true;
     log(`${lordName()} takes the field with his banner and ${r.unit.members.length - 1} men of his household`, { x: gp.x, y: gp.y, tone: "legend" });
     sound("horn", { x: gp.x, y: gp.y });
-    lostShown = null; setActive(true);
+    lostShown = null;
+    if (follow) setActive(true);
+    else btn.textContent = "Lord's view (Tab)";
     return true;
   }
 

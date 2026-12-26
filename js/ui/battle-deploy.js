@@ -1,3 +1,4 @@
+import { eligible, inCover, settle, clearStance, triggerRange } from "../sim/fieldcraft.js";
 // The deployment phase: the sim holds still while you draw up your host inside your ground. Drag a company to
 // move it, pick it and click the ground to send it there, set its order (line, deep, schiltron, wedge, loose),
 // turn it, plant archers' stakes. What your scouts can see of the enemy's array shows through the fog of war.
@@ -64,17 +65,18 @@ export function makeDeploy(w, B, deps) {
     if (!drag) return; if (drag.moved && R) R.move(drag.u); else if (drag.moved && drag.had) plantStakes(w, drag.u); drag = null; deps.refreshVision(); render();
   };
   const onKey = (e) => {
-    if (!picked || e.target.closest?.("input,textarea")) return;
+    if (e.target.closest?.("input,textarea,button,select,summary,a")) return;
+    if (e.key === "Enter") { advance(); return; }
+    if (!picked) return;
     if (e.key === "[" || e.key === ",") turn(picked, 0.3927); if (e.key === "]" || e.key === ".") turn(picked, -0.3927);
-    if (e.key === "Enter") advance();
   };
   addEventListener("pointerdown", onDown, true); addEventListener("pointermove", onMove, true); addEventListener("pointerup", onUp, true); addEventListener("keydown", onKey);
   function pick(u) { picked = u; deps.selected.clear(); if (u) deps.selected.add(u.id); deps.refreshSel?.(); render(); }
   // ---- the panels
   const bar = el("div", "deploybar"), panel = el("div", "deploypanel"), scouts = el("div", "scoutpanel");
   const cfg = B.cfg, foeSide = 1 - side, foeD = cfg.sides[foeSide];
-  bar.innerHTML = `<div class="db-k">Deployment</div><div class="db-t">Draw up ${cfg.sides[side].name} on your ground <span class="db-dim">(the lit ground is yours)</span></div>
-    <div class="db-h">Drag a company to move it · pick one and click the ground to send it · <kbd>[</kbd> <kbd>]</kbd> turn it · the enemy is drawing up opposite</div>
+  bar.innerHTML = `<div class="db-k">Deployment</div><div class="db-t">Deploy ${cfg.sides[side].name} in the highlighted zone</div>
+    <div class="db-h">Drag a company or select it and click the ground. Rotate with <kbd>[</kbd> <kbd>]</kbd></div>
     <button class="db-go on" data-advance>Sound the advance <kbd>Enter</kbd></button>`;
   const advanceBtn = bar.querySelector("[data-advance]");
   advanceBtn.onclick = advance;
@@ -84,8 +86,8 @@ export function makeDeploy(w, B, deps) {
   }
   const guide = deps.guide;
   if (guide) {
-    bar.querySelector(".db-k").textContent = "First battle · Stane Ford";
-    bar.querySelector(".db-t").textContent = "Keep 12 enemies from holding your bank for 15 seconds. Relief arrives in three minutes.";
+    bar.querySelector(".db-k").textContent = "Hold the Ford";
+    bar.querySelector(".db-t").textContent = "Hold for 3 minutes. If 12 enemies hold your bank for 15 seconds, you lose.";
     const order = document.createElement("button");
     order.className = "db-go"; order.dataset.lesson = "";
     advanceBtn.before(order);
@@ -98,24 +100,39 @@ export function makeDeploy(w, B, deps) {
     if (!guide) return;
     const clear = guide.visible(), selected = picked === guide.bows;
     const order = bar.querySelector("[data-lesson]");
+    bar.querySelector(".db-k").textContent = "Hold the Ford · Step " + (clear ? 3 : selected ? 2 : 1) + " of 3";
     order.hidden = clear;
     order.textContent = selected ? "Move to the rise" : "Select longbows";
     bar.querySelector(".db-h").textContent = clear
       ? "The bows can see the crossing. Leave the spears in front and sound the advance."
-      : selected ? "Drag the bows onto open ground or use the rise. Watch their sight line to the crossing."
-        : "The bows cannot see the crossing. Select them to find a firing position.";
+      : selected ? "Drag the longbows to clear ground or send them up the rise."
+        : "Your longbows need a clear view of the crossing.";
     advanceBtn.hidden = !clear;
   }
   function render() {
     const us = mine();
+    for (const u of us) if (u.stance === "ambush" && !inCover(w,u)) clearStance(u);
+    const canHide = w.fieldcraft && eligible(picked);
+    const grove = canHide && inCover(w,picked);
     panel.innerHTML = `<h3>Your host <small>${us.reduce((s, u) => s + u.members.length, 0)} men · ${us.length} companies</small></h3>
       <div class="dp-list">${us.map((u) => `<div class="dp-co${u === picked ? " on" : ""}" data-co="${u.id}">
-        <div class="dp-top"><span class="gbadge t0">${glyphSVG(ARMS[u.arm].glyph)}</span><b>${u.coName ? cap(u.coName) : ARMS[u.arm].name}</b><small>${u.coName ? ARMS[u.arm].name + " · " : ""}${u.members.length}</small>${u.role === "hidden" || u.role === "ambush" ? `<em>hidden</em>` : ""}</div>
+        <div class="dp-top"><span class="gbadge t0">${glyphSVG(ARMS[u.arm].glyph)}</span><b>${u.coName ? cap(u.coName) : ARMS[u.arm].name}</b><small>${u.coName ? ARMS[u.arm].name + " · " : ""}${u.members.length}</small>${u.stance ? `<em>${u.stance === "ambush" ? "Hidden" : "Prone"}</em>` : u.role === "hidden" || u.role === "ambush" ? `<em>hidden</em>` : ""}</div>
         ${u === picked ? `<div class="dp-ctl"><span class="dp-forms">${FORMS(u.arm).map((f) => `<button data-form="${f}" class="${u.formation === f ? "on" : ""}">${FORMATIONS[f]?.name || f}</button>`).join("")}</span>
           <span class="dp-turn"><button data-turn="1" title="Turn left">⟲</button><button data-turn="-1" title="Turn right">⟳</button><button data-face title="Face the enemy">⊙</button></span>
-          ${ARMS[u.arm].missile ? `<button data-stakes class="${u.stakes ? "on" : ""}" title="Sharpened stakes planted before the line: horse will not face them">${u.stakes ? "Stakes planted" : "Plant stakes"}</button>` : ""}</div>` : ""}</div>`).join("")}</div>
+          ${canHide ? `<div class="stance-row">
+            <button data-deploy-stance="prone" aria-pressed="${u.stance==="prone"}">Lie low</button>
+            <button data-deploy-stance="ambush" aria-pressed="${u.stance==="ambush"}" ${grove?"":"disabled"}>Ambush</button>
+            <small>${u.stance==="prone" ? "Low profile · fire held until you rise" : grove ? "Hide until foes are within "+triggerRange(ARMS[u.arm].missile)+" m" : "For an ambush, move the company into trees."}</small>
+          </div>` : ""}
+          ${ARMS[u.arm].missile && ARMS[u.arm].era !== "ardennes" ? `<button data-stakes class="${u.stakes ? "on" : ""}" title="Sharpened stakes planted before the line: horse will not face them">${u.stakes ? "Stakes planted" : "Plant stakes"}</button>` : ""}</div>` : ""}</div>`).join("")}</div>
       <div class="dp-foot"><button data-allface>All face the enemy</button></div>`;
     panel.querySelectorAll("[data-co]").forEach((d) => d.onclick = (e) => { if (e.target.closest("button")) return; const u = w.units.get(+d.dataset.co); pick(u === picked ? null : u); if (u) deps.camera.focus(u.ax, u.ay); });
+    panel.querySelectorAll("[data-deploy-stance]").forEach(b => b.onclick = () => {
+      const kind=b.dataset.deployStance;
+      if (picked.stance === kind) clearStance(picked);
+      else settle(w,picked,kind);
+      deps.refreshVision(); render();
+    });
     panel.querySelectorAll("[data-form]").forEach((b) => b.onclick = () => setFormation(picked, b.dataset.form));
     panel.querySelectorAll("[data-turn]").forEach((b) => b.onclick = () => turn(picked, +b.dataset.turn * 0.3927));
     panel.querySelector("[data-face]")?.addEventListener("click", () => { const d = face0 - (picked.finalFacing ?? face0); turn(picked, d); });
@@ -150,7 +167,7 @@ export function makeDeploy(w, B, deps) {
   }
   function done() {
     removeEventListener("pointerdown", onDown, true); removeEventListener("pointermove", onMove, true); removeEventListener("pointerup", onUp, true); removeEventListener("keydown", onKey);
-    clearInterval(scoutT); bar.remove(); panel.remove(); scouts.remove(); deps.terr.uniforms.ovOn.value = 0; deps.selected.clear(); deps.refreshSel?.();
+    clearInterval(scoutT); bar.remove(); panel.remove(); scouts.remove(); deps.terr.uniforms.ovOn.value = 0; if (!w.fieldcraft) deps.selected.clear(); deps.refreshSel?.();
   }
   return { done, advance, place, setFormation, pick, liveStatus, render };
 }

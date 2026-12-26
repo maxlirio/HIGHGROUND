@@ -108,13 +108,13 @@ function rotateTips(el) {
 export function showLoading(mapName) {
   if (el) return;
   el = document.createElement("div"); el.id = "loading";
-  el.innerHTML = `<div class="ld-card"><div class="ld-title">HIGHGROUND</div><div class="ld-sub">${mapName || "Vale of Harrow"}</div>
-    <div class="ld-bar"><i></i></div><div class="ld-step">Preparing…</div><div class="ld-hint">Loading about 150 MB of hand-made models and textures — the first load takes longest.</div><div class="ld-tip"></div></div>`;
+  el.innerHTML = `<div class="ld-card"><div class="ornament"><img src="assets/ui/keep.svg" width="76" height="48" alt=""></div><div class="wordmark">HIGHGROUND</div><div class="ld-sub">${mapName || "Vale of Harrow"}</div>
+    <div class="ld-bar"><i></i></div><div class="ld-step">Preparing…</div><div class="ld-hint">The first visit loads about 150 MB of models and terrain.</div><div class="ld-tip"></div></div>`;
   if (new URLSearchParams(location.search).get("era") === "ardennes") {
     el.querySelector(".ld-step").textContent = "Preparing the battlefield…";
   }
   try { performance.setResourceTimingBufferSize(5000); } catch { /* old browser */ } // (an entry is ~760 requests; the default 250 dropped the models from the MB count)
-  document.body.append(el); bar = el.querySelector(".ld-bar i"); txt = el.querySelector(".ld-step"); t0 = lastMove = performance.now(); rotateTips(el);
+  document.body.append(el); document.body.classList.remove("entering"); bar = el.querySelector(".ld-bar i"); txt = el.querySelector(".ld-step"); t0 = lastMove = performance.now(); rotateTips(el);
   watchT = setInterval(watch, 5000);
   tick();
 }

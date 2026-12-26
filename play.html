@@ -3,85 +3,46 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HIGHGROUND · Choose your war</title>
+<title>HIGHGROUND</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+<link rel="preload" href="assets/ui/vale.webp" as="image">
+<link rel="preload" href="assets/ui/cinzel.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/vale.css">
+<link rel="stylesheet" href="css/menu.css">
 <link rel="stylesheet" href="css/kingdom.css">
-<style>
-  :root { --ground: #120f0b; --panel: #1c1712; --edge: #5b4a2c; --gold: #d9ae5a; --ink: #eee5d2; --dim: #a79b86; --bad: #e0776a; --good: #9cc27a; }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  html, body { height: 100%; }
-  body { margin: 0; background: radial-gradient(ellipse at 50% 38%, #2a2217 0%, var(--ground) 70%); color: var(--ink);
-    font: 17px/1.5 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; display: grid; place-items: center; padding: 24px 16px; }
-  main { width: min(460px, 100%); display: grid; gap: 22px; text-align: center; }
-  h1 { margin: 0; font-size: clamp(30px, 7vw, 42px); letter-spacing: .32em; color: var(--gold); font-weight: 700; padding-left: .32em; }
-  .sub { margin: -12px 0 0; letter-spacing: .22em; font-size: 13px; color: var(--dim); text-transform: uppercase; }
-  .card { display: grid; gap: 12px; background: var(--panel); border: 1px solid var(--edge); padding: 22px; text-align: left; }
-  .card h3 { margin: 0; color: var(--gold); font-size: 18px; font-weight: 600; }
-  form { display: grid; gap: 10px; }
-  label { font-size: 15px; color: var(--dim); display: grid; gap: 4px; }
-  input { font: 17px ui-monospace, Menlo, Consolas, monospace; padding: 10px 12px; background: #0d0b08; color: var(--ink); border: 1px solid var(--edge); width: 100%; }
-  input[aria-invalid="true"] { border-color: var(--bad); }
-  input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-  button { font: 600 17px inherit; font-family: inherit; padding: 11px; background: #3a2e1a; color: var(--gold); border: 1px solid var(--gold); cursor: pointer; }
-  button:hover { background: #4a3b20; } button:disabled { opacity: .6; cursor: default; }
-  button.ghost { background: transparent; color: var(--dim); border-color: var(--edge); font-weight: 400; font-size: 15px; padding: 8px; }
-  button.ghost:hover { color: var(--gold); border-color: var(--gold); background: transparent; }
-  button.ghost.warn { color: var(--bad); border-color: var(--bad); }
-  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
-  .msg { min-height: 1.5em; margin: 0; font-size: 15px; color: var(--dim); }
-  .msg.bad { color: var(--bad); } .msg.good { color: var(--good); }
-  .hint { font-size: 13px; color: var(--dim); min-height: 1.3em; margin: -4px 0 0; } .hint.bad { color: #e7a07a; } .hint.good { color: var(--good); }
-  .who { margin: 0; font-size: 17px; } .who b { color: var(--gold); font-weight: 600; } .who small { display: block; color: var(--dim); font-size: 14px; }
-  .tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--edge); margin: -4px 0 4px; }
-  .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--dim); font-weight: 400; padding: 8px; }
-  .tabs button[aria-selected="true"] { color: var(--gold); border-bottom-color: var(--gold); font-weight: 600; }
-  .alt { font-size: 14px; color: var(--dim); } .alt a { color: var(--gold); }
-  nav { display: grid; gap: 12px; text-align: left; }
-  .mode { display: grid; gap: 3px; background: var(--panel); border: 1px solid var(--edge); padding: 15px 18px; cursor: pointer; color: var(--ink); text-align: left; font: inherit; width: 100%; }
-  .mode:hover, .mode:focus-visible { border-color: var(--gold); background: #241d14; }
-  .mode b { color: var(--gold); font-size: 19px; letter-spacing: .04em; }
-  .mode span { color: var(--dim); font-size: 14.5px; }
-  .pick { margin: 4px 0 -4px; letter-spacing: .2em; font-size: 12px; color: var(--dim); text-transform: uppercase; text-align: left; }
-  .wars { display: grid; gap: 10px; }
-  .mode .when { color: var(--dim); font-size: 13px; letter-spacing: .09em; }   /* not uppercased: it would print 1340s as 1340S */
-  .mode .games { color: #b99a52; font-size: 13px; margin-top: 3px; }
-  .mode .soon { color: #9a8f7b; font-size: 13px; margin-top: 3px; font-style: italic; }
-  .mode:disabled { opacity: .55; cursor: default; }
-  .mode:disabled:hover { border-color: var(--edge); background: var(--panel); }
-  .warhead { display: grid; gap: 2px; text-align: left; margin: 0; }
-  .warhead b { color: var(--gold); font-size: 22px; letter-spacing: .05em; }
-  .warhead small { color: var(--dim); font-size: 13.5px; letter-spacing: .12em; }
-  .blurb { margin: 0; text-align: left; font-size: 15px; color: #c4b79c; line-height: 1.55; }
-</style>
+<link rel="stylesheet" href="css/trials.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
 </head>
 <body>
+<div class="vista" aria-hidden="true"><div id="scenery"></div><div id="motes"></div></div>
 <main>
-  <div><h1>HIGHGROUND</h1></div>
-  <p class="sub">The wars of the Vale</p>
-  <!-- The wars. Three games share one engine, and the war is chosen HERE and carried in the URL from there — it is
-       never a row of tabs inside a battle. Each war lists only the games built for it (js/sim/wars.js `fields`), so
-       nothing on this page leads anywhere that does not exist. -->
-  <nav id="menu" hidden>
-    <button class="mode featured" id="learn"><small>First battle · 3 minutes</small><b>Hold the Ford</b><span>Command spears and longbows at Stane Ford.</span></button>
-    <button class="mode" id="kingdoms"><b>Kingdoms</b><span>Join a banner. Your cities grow while you command the armies.</span></button>
-    <p class="pick">Choose your war</p>
+  <header class="mast">
+    <div class="ornament"><img src="assets/ui/keep.svg" width="86" height="54" alt=""></div>
+    <h1 class="wordmark">HIGHGROUND</h1>
+  </header>
+  <nav id="menu" aria-label="Play" hidden>
+    <button class="mode featured" id="kingdoms"><i data-icon="crown"></i>
+      <span><b>Kingdoms</b><small id="resume">Guide your cities · Lead battles</small></span><i data-icon="next"></i>
+    </button>
+    <button class="mode" id="learn"><i data-icon="swords"></i>
+      <span><b>Quest Path</b><small id="pathLabel">6 battlefield puzzles</small></span><i data-icon="next"></i>
+    </button>
+    <h2 class="pick ornament">Choose your war</h2>
     <div class="wars" id="wars"></div>
   </nav>
 
+  <section id="path" hidden></section>
   <section id="kingdom" hidden></section>
-  <!-- one war: what you can play in it -->
-  <nav id="war" hidden>
-    <p class="warhead"><b id="warName"></b><small id="warWhen"></small></p>
+  <nav id="war" hidden aria-labelledby="warName">
+    <header class="warhead"><div id="eraSeal"></div><div><small id="warWhen"></small><h2 id="warName"></h2></div></header>
     <p class="blurb" id="warBlurb"></p>
     <div class="wars" id="warModes"></div>
-    <button id="account" class="ghost">Ranked account</button>
+    <button id="account" class="ghost">HIGHGROUND account</button>
   </nav>
-
   <!-- signed in on this device -->
   <section id="me" class="card" hidden>
-    <h3>Ranked account</h3>
+    <h3>HIGHGROUND account</h3>
     <p class="who" id="meWho">Checking…</p>
     <button id="meGo" type="button">Continue to Ranked</button>
     <div class="row"><button id="meOut" type="button" class="ghost">Sign out</button><button id="meOutAll" type="button" class="ghost">Sign out everywhere</button></div>
@@ -90,7 +51,8 @@
 
   <!-- sign in / create account -->
   <section id="auth" class="card" hidden>
-    <h3>Ranked account</h3>
+    <h3 id="loginTitle">HIGHGROUND account</h3>
+    <p class="hint" id="ownership" hidden>Use your original HIGHGROUND name and password. Your kingdom and banner will be waiting for you.</p>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" id="tabIn" aria-controls="signin" aria-selected="true">Sign in</button>
       <button type="button" role="tab" id="tabUp" aria-controls="signup" aria-selected="false">Create account</button>
@@ -107,7 +69,7 @@
       <p class="hint" id="upHint">At least 6 characters. A few words together make a strong one.</p>
       <label>Password again <input id="upPass2" type="password" autocomplete="new-password" maxlength="256" required></label>
       <label>Server key <input id="upKey" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" required></label>
-      <p class="hint">Ask your Ranked server host for the key. You only need it once.</p>
+      <p class="hint">Ask your game server host for the key. You only need it once.</p>
       <button type="submit">Create account</button>
       <p class="msg" id="upMsg" role="status"></p>
     </form>
@@ -122,24 +84,69 @@
   </section>
 
   <p class="msg" id="wait" hidden>Joining Ranked…</p>
-  <p class="alt" id="back" hidden><a href="./play.html">&larr; The main menu</a></p>
+  <a class="minor" id="back" hidden href="./play.html"><i data-icon="next"></i> Back</a>
 </main>
+<footer>
+  <button class="minor" data-dialog="settings"><i data-icon="settings"></i>Settings</button>
+  <button class="minor" data-dialog="controls"><i data-icon="book"></i>Controls</button>
+  <button class="minor" id="viewArt" aria-pressed="false" aria-label="Hide menu" title="Hide menu">
+    <span>The Vale of Harrow</span><i data-icon="view"></i>
+  </button>
+</footer>
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <button class="minor close" aria-label="Close settings"><i data-icon="close"></i></button>
+  <h2 id="settingsTitle">Settings</h2>
+  <label>Battle graphics
+    <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
+  </label>
+  <label>Master volume <input type="range" min="0" max="100" id="volume"></label>
+  <label>Mute game audio <input type="checkbox" id="muted"></label>
+  <label>Reduce menu motion <input type="checkbox" id="still"></label>
+  <p id="settingsInfo" class="hint" role="status">Changes apply the next time you enter the field.</p>
+</dialog>
+<dialog id="controls" aria-labelledby="controlsTitle">
+  <button class="minor close" aria-label="Close controls"><i data-icon="close"></i></button>
+  <h2 id="controlsTitle">Field controls</h2>
+  <dl>
+    <dt>Pan the camera</dt><dd>W A S D</dd>
+    <dt>Rotate / tilt</dt><dd>Q E &nbsp;/&nbsp; R F</dd>
+    <dt>Zoom</dt><dd>Scroll</dd>
+    <dt>Select troops</dt><dd>Click or drag</dd>
+    <dt>Select all troops</dt><dd>B</dd>
+    <dt>Give an order</dt><dd>Click a target</dd>
+    <dt>Set facing</dt><dd>Right-drag</dd>
+    <dt>Ride into battle</dt><dd>Tab</dd>
+    <dt>Player’s handbook</dt><dd>F1 or ?</dd>
+  </dl>
+  <button id="tryFord">Open Quest Path</button>
+</dialog>
 <script type="module">
-import { WARS } from "./js/sim/wars.js";   // a leaf module: no simulation is loaded to draw a menu
-const KEY = "hg.realm.session"; // (js/realm/client.js SESSION_KEY)
+import { mountPath, pathLabel } from "./js/ui/trials.js";
+import { WARS } from "./js/sim/wars.js";
+import { icon } from "./js/ui/insignia.js";
+import { council } from "./js/ui/kingdom.js";
+import { request as kingdomRequest, SESSION } from "./js/ui/kingdom-client.js";
+import { Q, setQuality } from "./js/render/quality.js";
+import { loadSettings, saveSettings } from "./js/audio/engine.js";
+const KEY = SESSION; // (js/realm/client.js SESSION_KEY)
 const $ = (id) => document.getElementById(id);
 const store = { get() { try { return localStorage.getItem(KEY); } catch { return null; } }, set(v) { try { localStorage.setItem(KEY, v); } catch {} }, drop() { try { localStorage.removeItem(KEY); } catch {} } };
 try { localStorage.removeItem("hg.realm.token"); } catch {} // (the old invite code: it means nothing now)
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const DOWN = "The Ranked server is unavailable. Please try again.";
+const DOWN = "The game server is unavailable. Please try again.";
 async function api(path, body) {
   let r; try { r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), cache: "no-store" }); } catch { return { ok: false, down: true, error: DOWN }; }
   let j = null; try { j = await r.json(); } catch {}
-  if (!j) return { ok: false, down: true, error: r.status === 404 || r.status === 405 ? "Open the Ranked server to sign in." : DOWN };
+  if (!j) return { ok: false, down: true, error: r.status === 404 || r.status === 405 ? "Open HIGHGROUND on your game server to sign in." : DOWN };
   j.status = r.status; return j;
 }
-const SECTIONS = ["menu", "war", "me", "auth", "kingdom", "wait"];
-function show(id) { for (const s of SECTIONS) $(s).hidden = s !== id; $("back").hidden = id === "menu" || id === "wait"; }
+const SECTIONS = ["menu", "war", "me", "auth", "kingdom", "path", "wait"];
+function show(id) {
+  for (const s of SECTIONS) $(s).hidden = s !== id;
+  document.body.dataset.page = id;
+  $("back").hidden = id === "menu" || id === "wait";
+  window.scrollTo(0, 0);
+}
 
 function say(el, text, kind = "") { el.textContent = text || ""; el.className = (el.classList.contains("hint") ? "hint" : "msg") + (kind ? " " + kind : ""); }
 let chosen = "vale";
@@ -166,6 +173,7 @@ async function showMe(msg) {
   show("me"); $("meGo").disabled = true; $("meWho").textContent = "Checking…"; say($("meMsg"), msg || "");
   const s = store.get(); if (!s) return showAuth("in");
   const r = await api("auth/me", { s });
+  if ($("me").hidden || store.get() !== s) return;
   if (r.ok) { $("meWho").innerHTML = `Signed in as <b>${esc(r.me.name)}</b>`; $("meGo").disabled = false; $("meGo").focus(); return r; }
   if (r.down) { $("meWho").textContent = r.error; $("meGo").disabled = false; return null; }
   store.drop(); showAuth("in", "This device was signed out. Sign in again.", "bad"); return null;
@@ -176,8 +184,13 @@ async function signOut(all) {
   try { const reg = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : null, sub = reg && reg.pushManager && await reg.pushManager.getSubscription();
     if (sub && s) { await api("push/unsubscribe", { s, endpoint: sub.endpoint }); await sub.unsubscribe(); } } catch {}
   const r = s ? await api(all ? "auth/logout-all" : "auth/logout", { s }) : { ok: true };
-  if (r.down) return say($("meMsg"), r.error, "bad");
-  store.drop(); showAuth("in", all ? "Signed out on every device." : "Signed out on this device.", "good");
+  if (!r.ok && r.status!==401) {
+    if (kingdomPage()) { alert(r.error); return; }
+    return say($("meMsg"), r.error, "bad");
+  }
+  if (s!==store.get()) return;
+  if (kingdomPage()) { store.drop(); route(); return; }
+  store.drop(); if (!$("me").hidden) showAuth("in", all ? "Signed out on every device." : "Signed out on this device.", "good");
 }
 $("meOut").addEventListener("click", () => signOut(false));
 $("meOutAll").addEventListener("click", () => { const b = $("meOutAll"); if (!b.classList.contains("warn")) { b.classList.add("warn"); b.textContent = "Click again: every device"; setTimeout(() => { b.classList.remove("warn"); b.textContent = "Sign out everywhere"; }, 5000); return; } signOut(true); });
@@ -191,8 +204,22 @@ function tab(which) {
 }
 $("tabIn").addEventListener("click", () => tab("in")); $("tabUp").addEventListener("click", () => tab("up"));
 for (const t of [$("tabIn"), $("tabUp")]) t.addEventListener("keydown", (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); const o = t.id === "tabIn" ? $("tabUp") : $("tabIn"); o.focus(); o.click(); } });
-function showAuth(which, msg = "", kind = "") { show("auth"); tab(which); say(which === "up" ? $("upMsg") : $("inMsg"), msg, kind); }
-function signedIn(r) { store.set(r.session); for (const i of document.querySelectorAll("input[type=password]")) i.value = ""; showMe(); }
+function kingdomPage() {
+  const p=new URLSearchParams(location.search);
+  return ["kingdom","realm","enter"].some(k=>p.has(k));
+}
+function showAuth(which, msg = "", kind = "") {
+  const war=kingdomPage();
+  $("ownership").hidden=!war;
+  $("loginTitle").textContent=war?"Sign in to your kingdom":"HIGHGROUND account";
+  $("tabUp").parentElement.hidden=war;
+  show("auth"); tab(war?"in":which);
+  say(which === "up" ? $("upMsg") : $("inMsg"), msg, kind);
+}
+function signedIn(r) { store.set(r.session); for (const i of document.querySelectorAll("input[type=password]")) i.value = "";
+  if (store.get()!==r.session) return say($("inMsg"),"Allow site storage to sign in.","bad");
+  if (kingdomPage()) route(); else showMe();
+}
 const busy = (form, on) => { for (const b of form.querySelectorAll("button")) b.disabled = on; };
 
 $("signin").addEventListener("submit", async (e) => {
@@ -200,6 +227,7 @@ $("signin").addEventListener("submit", async (e) => {
   if (!name) { mark(f, "name"); return say($("inMsg"), "Enter your name.", "bad"); }
   if (!password) { mark(f, "password"); return say($("inMsg"), "Enter your password.", "bad"); }
   busy(f, true); say($("inMsg"), "Signing in…"); const r = await api("auth/login", { name, password }); busy(f, false);
+  if ($("auth").hidden) return;
   if (r.ok) return signedIn(r);
   if (r.mustChange) { pendingChange = { name, password }; $("signin").hidden = true; $("signup").hidden = true; $("change").hidden = false; say($("chWhy"), r.error || "Choose a new password."); $("chPass").focus(); return; }
   mark(f, r.status === 401 ? "password" : null); if (r.status === 401) $("inPass").select();
@@ -211,6 +239,7 @@ $("change").addEventListener("submit", async (e) => {
   if (p1.length < 6) { mark(f, "newPassword"); return say($("chMsg"), "At least 6 characters.", "bad"); }
   if (p1 !== p2) { $("chPass2").setAttribute("aria-invalid", "true"); $("chPass2").focus(); return say($("chMsg"), "The two passwords are not the same.", "bad"); }
   busy(f, true); const r = await api("auth/change", { ...pendingChange, newPassword: p1 }); busy(f, false);
+  if ($("auth").hidden) return;
   if (r.ok) { pendingChange = null; return signedIn(r); }
   mark(f, r.field); say($("chMsg"), r.error || "That did not work.", "bad");
 });
@@ -221,59 +250,204 @@ $("signup").addEventListener("submit", async (e) => {
   if (password !== $("upPass2").value) { mark(f, null); $("upPass2").setAttribute("aria-invalid", "true"); $("upPass2").focus(); return say($("upMsg"), "The two passwords are not the same.", "bad"); }
   if (!key) { mark(f, "key"); return say($("upMsg"), "Enter the server key.", "bad"); }
   busy(f, true); say($("upMsg"), "Creating your account…"); const r = await api("auth/signup", { name, password, key }); busy(f, false);
+  if ($("auth").hidden) return;
   if (r.ok) return signedIn(r);
   mark(f, r.field); say($("upMsg"), r.error || "That did not work.", "bad");
 });
 
-// Local wars and optional server-backed Ranked.
+// Keep war selection and the council in this document. Only entering the field loads the engine.
 const GAMES = {
-  campaign: { name: "Campaign",       note: "Your own lordship against the AI — build, conquer, besiege", mode: "campaign" },
-  battle:   { name: "Pitched Battle", note: "Two armies drawn up on a field — just the fight", mode: "battle" },
-  siege:    { name: "Siege",          note: "A castle, its garrison and the besieging host", mode: "siege" },
-  ranked:   { name: "Ranked Battle",  note: "Your own host against another lord's — win spoils, grow your army, climb the table", mode: "ranked" },
+  campaign: ["Solo campaign", "Separate sandbox · Command villagers and armies", "campaign"],
+  battle: ["Pitched Battle", "Choose a field and muster two armies", "swords"],
+  siege: ["Siege", "Storm a castle or hold its walls", "vale"],
+  ranked: ["Ranked Battle", "Lead your army up the ladder", "ranked"],
 };
-const GAME_ORDER = ["campaign", "battle", "siege", "ranked"];
-const gameUrl = (war, g) => { const q = [GAMES[g].mode ? "mode=" + GAMES[g].mode : "", war === "vale" ? "" : "era=" + war].filter(Boolean); return "./" + (q.length ? "?" + q.join("&") : ""); };
+const gameUrl = (war, mode) => "./?mode=" + mode + (war === "vale" ? "" : "&era=" + war);
 const hosted = !location.hostname.endsWith(".github.io") && !["127.0.0.1", "localhost", ""].includes(location.hostname);
-const warGames = war => WARS[war].fields.filter(f => GAME_ORDER.includes(f) && (hosted || f !== "ranked"));
+const warGames = war => Object.keys(GAMES).filter(g => WARS[war]?.fields?.includes(g) && (hosted || g !== "ranked"));
+for (const i of document.querySelectorAll("[data-icon]")) i.outerHTML = icon(i.dataset.icon);
+$("wars").innerHTML = Object.values(WARS).filter(w => warGames(w.key).length).map(w =>
+  `<button class="mode" data-war="${w.key}">${icon(w.key)}<b>${esc(w.name)}</b><span class="when">${w.key === "march" ? "Legend" : esc(w.when)}</span>${icon("next")}</button>`).join("");
 $("account").hidden = !hosted;
-$("account").onclick = () => store.get() ? showMe() : showAuth("in");
-$("learn").onclick = () => { location.href = "./?mode=battle&intro&banner=0"; };
-$("kingdoms").onclick = () => { location.href = "./play.html?kingdom"; };
-function drawWars() {
-  $("wars").innerHTML = Object.values(WARS).map((W) => {
-    const games = warGames(W.key);
-    const line = games.length ? `<span class="games">${GAME_ORDER.filter((g) => games.includes(g)).map((g) => GAMES[g].name).join(" · ")}</span>` : "";
-    const soon = W.note && (!games.length || hosted) ? `<span class="soon">${esc(W.note)}</span>` : "";
-    return `<button class="mode" data-war="${W.key}"${games.length ? "" : " disabled"}><b>${esc(W.name)}</b><span class="when">${esc(W.when)}</span><span>${esc(W.kicker)}</span>${line}${soon}</button>`;
-  }).join("");
-  for (const b of $("wars").querySelectorAll("[data-war]")) b.addEventListener("click", () => showWar(b.dataset.war));
+$("account").onclick = () => go("?account&era=" + chosen);
+$("learn").onclick = $("tryFord").onclick = () => { $("controls").close(); go("?path"); };
+$("kingdoms").onclick = () => go("?kingdom");
+$("wars").onclick = e => {
+  const b = e.target.closest("button");
+  if (b) go("?war=" + b.dataset.war);
+};
+$("warModes").onclick = e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.mode === "ranked" && !store.get()) $("account").click();
+  else location.href = b.dataset.go;
+};
+// Keep the Vale visible until the selected landscape has decoded. A quick Back
+// invalidates a pending load without blocking navigation or flashing a blank frame.
+function landscape(key) {
+  const layer = $("scenery");
+  $("viewArt").querySelector("span").textContent = key === "vale" ? "The Vale of Harrow" : WARS[key].name;
+  document.body.dataset.scene = key;
+  layer.classList.remove("ready");
+  if (key === "vale") return;
+  const next = new Image();
+  next.src = "./assets/ui/" + key + ".webp";
+  next.decode().then(() => {
+    if (document.body.dataset.scene !== key) return;
+    layer.dataset.land = key;
+    layer.classList.add("ready");
+  }).catch(() => {}); // the base painting remains available offline
 }
 function showWar(key) {
-  const W = WARS[key]; if (!W || !warGames(key).length) return show("menu");
   chosen = key;
-  $("warName").textContent = W.name; $("warWhen").textContent = W.when;
-  $("warBlurb").textContent = W.blurb;
-  $("warModes").innerHTML = GAME_ORDER.filter((g) => warGames(key).includes(g))
-    .map((g) => `<button class="mode" data-go="${gameUrl(key, g)}"><b>${GAMES[g].name}</b><span>${GAMES[g].note}</span></button>`).join("");
-  wireGo($("warModes"));
+  const w = WARS[key];
+  $("warName").textContent = w.name;
+  $("warWhen").textContent = w.when;
+  $("warBlurb").textContent = w.kicker;
+  $("eraSeal").innerHTML = icon(key);
+  $("warModes").innerHTML = warGames(key).map(mode => {
+    const [name, note, seal] = GAMES[mode];
+    return `<button class="mode" data-mode="${mode}" data-go="${gameUrl(key,mode)}">${icon(seal)}<span><b>${name}</b><small>${note}</small></span>${icon("next")}</button>`;
+  }).join("");
   show("war");
-  $("warModes").querySelector("button")?.focus();
 }
-const wireGo = (root) => { for (const b of root.querySelectorAll(".mode[data-go]")) b.addEventListener("click", () => { if (b.dataset.go.includes("mode=ranked") && !store.get()) showAuth("in"); else location.href = b.dataset.go; }); };
-drawWars();
-// Back out of a war without a page load (the link still works if script is late or something throws).
-$("back").querySelector("a").addEventListener("click", (e) => { if (!$("war").hidden) { e.preventDefault(); show("menu"); $("wars").querySelector("[data-war]")?.focus(); } });
-addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("war").hidden) { show("menu"); $("wars").querySelector("[data-war]")?.focus(); } });
-const params = new URLSearchParams(location.search);
-if (params.has("kingdom") || params.has("realm") || params.has("enter")) {
-  show("kingdom");
-  const { council } = await import("./js/ui/kingdom.js");
-  council($("kingdom"));
-} else if (hosted && (params.has("signedout") || params.has("switch") || params.has("account"))) {
-  if (WARS[params.get("era")]?.fields?.includes("ranked")) chosen = params.get("era");
-  if (store.get()) showMe(); else showAuth("in");
-} else show("menu");
+async function resumeLabel() {
+  $("pathLabel").textContent=pathLabel();
+  const s=store.get();
+  $("resume").textContent=s?"Choose city paths and lead battles":"Sign in to lead your kingdom";
+  if (!s) return;
+  try {
+    const w=await kingdomRequest("state");
+    if (store.get()===s) $("resume").textContent=(w.active?"Resume battle":"Continue")+" · "+w.crowns[w.player].name+" · Turn "+w.turn;
+  } catch { /* sign-in and connection errors are shown on entry */ }
+}
+let councilPage;
+function route() {
+  const p = new URLSearchParams(location.search);
+  const era = p.get("war") || p.get("era");
+  const prev = document.body.dataset.page;
+  if (prev === "auth") {
+    pendingChange = null;
+    for (const el of document.querySelectorAll("input[type=password],#upKey")) el.value = "";
+  }
+  landscape(warGames(era).length ? era : "vale");
+  councilPage?.abort();
+  $("back").href = "./play.html";
+  if (p.has("path")) {
+    show("path");
+    councilPage = new AbortController();
+    mountPath($("path"), councilPage.signal);
+  } else if (p.has("kingdom") || p.has("realm") || p.has("enter")) {
+    show("kingdom");
+    councilPage = new AbortController();
+    const login=()=>{
+      const expired=!!store.get();
+      if (expired) store.drop();
+      councilPage.abort();
+      showAuth("in",expired?"Sign in again to open your council.":"");
+    };
+    council($("kingdom"),councilPage.signal,{login,signOut:()=>signOut(false)});
+  } else if (hosted && (p.has("signedout") || p.has("switch") || p.has("account"))) {
+    chosen = warGames(era).includes("ranked") ? era : "vale";
+    $("back").href = "./play.html?war=" + chosen;
+    if (store.get()) showMe(); else showAuth("in");
+    return;
+  } else if (warGames(p.get("war")).length) {
+    showWar(era);
+  } else {
+    resumeLabel();
+    show("menu");
+  }
+  const page = document.body.dataset.page;
+  if (prev) {
+    const focus = page === "menu" ? prev === "path" ? $("learn") : prev === "kingdom" ? $("kingdoms") : document.querySelector(`[data-war="${chosen}"]`)
+      : document.querySelector("#" + page + " button");
+    focus?.focus({preventScroll:true});
+  }
+}
+function go(search) {
+  history.pushState({fromMenu:true}, "", "./play.html" + search);
+  route();
+}
+function back() {
+  if (history.state?.fromMenu) history.back();
+  else { history.replaceState(null, "", $("back").href); route(); }
+}
+$("back").onclick = e => {
+  if (!e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); back(); }
+};
+addEventListener("popstate", route);
+addEventListener("pageshow", () => { if (!$("menu").hidden) resumeLabel(); });
+addEventListener("storage",e=>{
+  if(e.key!==KEY && e.key!==null) return;
+  if (kingdomPage()) route(); else resumeLabel();
+});
+
+// The settings here and on the field share the same preferences.
+function motion(still) { document.body.classList.toggle("still", still); $("still").checked = still; }
+try { motion(localStorage.getItem("hg.still") === "1"); } catch {}
+for (let i = 0; i < 26; i++) {
+  const dot = document.createElement("i");
+  dot.style.cssText = `left:${(i * 37) % 99}%;bottom:${i * 23 % 58}%;animation-delay:-${i * 1.7}s;animation-duration:${9 + i%9}s`;
+  $("motes").append(dot);
+}
+function openDialog(id) {
+  if (id === "settings") {
+    const sound = loadSettings();
+    $("volume").value = sound.master * 100;
+    $("muted").checked = sound.muted;
+    $("quality").value = Q.name;
+  }
+  $(id).showModal();
+}
+$("settings").oninput = e => {
+  const field = e.target;
+  if (field.id === "quality") setQuality(field.value);
+  if (field.id === "still") {
+    motion(field.checked);
+    try { localStorage.setItem("hg.still", field.checked ? "1" : "0"); } catch {}
+  }
+  if (field.id === "muted" || field.id === "volume") {
+    if (field.id === "volume" && +field.value > 0) $("muted").checked = false;
+    saveSettings({...loadSettings(), muted:$("muted").checked, master:+$("volume").value / 100});
+  }
+  try { localStorage.getItem("hg.quality"); } catch { $("settingsInfo").textContent = "Enable site storage to save settings."; }
+};
+for (const b of document.querySelectorAll("[data-dialog]")) b.onclick = () => openDialog(b.dataset.dialog);
+for (const dlg of document.querySelectorAll("dialog")) {
+  dlg.querySelector(".close").onclick = () => dlg.close();
+  dlg.onclick = e => { if (e.target === dlg && !dlg.matches(":hover")) dlg.close(); };
+}
+$("viewArt").onclick = () => {
+  const art = document.body.classList.toggle("art");
+  $("viewArt").setAttribute("aria-pressed", String(art));
+  $("viewArt").title = art ? "Show menu" : "Hide menu";
+  $("viewArt").setAttribute("aria-label", $("viewArt").title);
+};
+addEventListener("keydown", e => {
+  if (document.querySelector("dialog[open]") || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (document.body.classList.contains("art")) {
+    if (e.key === "Escape") $("viewArt").click();
+    return;
+  }
+  if (e.key === "Escape" && !$("back").hidden) { e.preventDefault(); back(); return; }
+  if (e.target.matches("input,select")) return;
+  if (e.key === "?" || e.key === "F1") { e.preventDefault(); openDialog("controls"); return; }
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  const buttons = [...document.querySelectorAll("main button:not(:disabled), #back")].filter(b => b.getClientRects().length);
+  if (buttons.length) {
+    e.preventDefault();
+    const i = buttons.indexOf(document.activeElement), dir = e.key === "ArrowDown" ? 1 : -1;
+    buttons[(i === -1 ? dir === 1 ? 0 : buttons.length - 1 : i + dir + buttons.length) % buttons.length].focus();
+  }
+});
+window.render_game_to_text = () => JSON.stringify({
+  page:document.querySelector("dialog[open]")?.id || document.body.dataset.page, war:chosen,
+  actions:[...document.querySelectorAll("button, #back")].filter(b => b.getClientRects().length).map(b => b.innerText),
+  puzzle:$("path").hidden ? undefined : $("path").snapshot?.(),
+  focused:document.activeElement?.id
+});
+route();
 </script>
 </body>
 </html>

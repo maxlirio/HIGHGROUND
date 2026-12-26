@@ -88,7 +88,7 @@ export const STRUCT = {
 };
 const GATE_LEAVES = { gate: 1, gatehouse: 8 / 28 }; // share of a gate's W in its leaves; the rest is the portcullis
 const PACKED_V = 1.0; // m/s: a train of ox- and horse-carts on the road (economy-research §4: 0.8–1.1)
-const LAD = { perMen: 8, max: 10, timber: 35, improviseS: 60, raiseS: 15, spacing: 3, repBase: 0.5, pushOff: 0.25, rally: 25, towerRep: 0.4, towerClimbS: 3,
+const LAD = { perMen: 13, max: 10, timber: 35, improviseS: 60, raiseS: 5, spacing: 3, repBase: 0.5, pushOff: 0.25, rally: 25, towerRep: 0.4, towerClimbS: 3,
   maxH: 12, towerMax: 3, longS: 1.3, longRep: 1.3 }; // (maxH: the highest top a long ladder reaches; longS/longRep: the long ladder's slower climb and readier fall)
 export { LAD };
 
@@ -295,7 +295,7 @@ function hash(n) { let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13;
 // structural work on a target (kJ above its threshold)
 function workOn(w, e, t, kJ, ram = false) {
   if (kJ <= 0 || !alive(t)) return;
-  const S = structOf(t), W = structW(t, S, ram);
+  const S = structOf(t), W = structW(t, S, ram) * (t.b?.reinforcement || 1);
   if (t.kind === "eng") { t.e.hp -= kJ / W * t.e.hpMax; if (t.e.hp <= 0) wreck(w, t.e, "smashed"); return; }
   const b = t.b;
   if (t.kind === "mod") {
@@ -850,6 +850,12 @@ function closest(f, x, y) {
 }
 function normalToward(f, x, y) { const dx = f.x1 - f.x0, dy = f.y1 - f.y0, L = Math.hypot(dx, dy) || 1; let nx = -dy / L, ny = dx / L; if ((x - f.x0) * nx + (y - f.y0) * ny < 0) { nx = -nx; ny = -ny; } return [nx, ny]; }
 
+function ladderSpace(w, u) {
+  const used = (w.siege.standing || []).filter(l => !l.gone);
+  for (const other of w.units.values()) if (other !== u && other.esc)
+    used.push(...other.esc.lads.filter(l => !l.broken));
+  return (x,y) => used.every(l => Math.hypot(l.x-x,l.y-y) >= LAD.spacing-.01);
+}
 function startEscalade(w, u, o) {
   const A = ARMS[u.arm];
   if (u.isWorkers || A.mounted || A.engine) return;
@@ -881,19 +887,19 @@ function startEscalade(w, u, o) {
   if (tw) lads = [{ x: tw.docked.x, y: tw.docked.y, up: false, tower: tw.id, next: 0 }];
   else {
     // the places along the stretch where a ladder's foot has firm, open ground; the ladders go to those nearest the click
-    const ok = []; for (let s = 0.5; s <= FL - 0.5; s += 0.5) { const x = f.x0 + fx * s / FL, y = f.y0 + fy * s / FL, qx = x + n[0] * footOut, qy = y + n[1] * footOut; if (!wetAt(w, qx, qy) && castleCall(w, "groundOpen", qx, qy) !== false && castleCall(w, "groundOpen", x + n[0] * (footOut + 1.5), y + n[1] * (footOut + 1.5)) !== false) ok.push([Math.abs(s - P[2] * FL), x, y, s]); }
-    if (!ok.length) { refuse("no footing for ladders there: the towers and the gatehouse stand out over it"); return; }
+    const free = ladderSpace(w,u), ok = []; for (let s = 0.5; s <= FL - 0.5; s += 0.5) { const x = f.x0 + fx * s / FL, y = f.y0 + fy * s / FL, qx = x + n[0] * footOut, qy = y + n[1] * footOut; if (free(x,y) && !wetAt(w, qx, qy) && !moatBefore(w,qx,qy,n) && castleCall(w, "groundOpen", qx, qy) !== false && castleCall(w, "groundOpen", x + n[0] * (footOut + 1.5), y + n[1] * (footOut + 1.5)) !== false) ok.push([Math.abs(s - P[2] * FL), x, y, s]); }
+    if (!ok.length) { refuse("no open ladder positions here — try the next stretch of wall"); return; }
     ok.sort((p, q) => p[0] - q[0]);
     let want = clamp(Math.round(u.members.length / LAD.perMen), 1, LAD.max), have = 0;
     const spots = []; for (const c of ok) { if (spots.length >= want) break; if (spots.every((q) => Math.abs(q[3] - c[3]) >= LAD.spacing - 0.01)) spots.push(c); }
     want = spots.length;
     if (T.store) { have = Math.min(want, Math.floor(T.store.ladders || 0)); EC.take(T, "ladders", have); }
-    let rough = 0; if (T.store) { rough = Math.min(want - have, Math.floor((T.store.timber || 0) / LAD.timber)); EC.take(T, "timber", rough * LAD.timber); } else rough = want - have; // (no economy: scenario troops bring their own)
+    let rough = 0; if (T.store) { rough = Math.min(have ? 0 : want, Math.floor((T.store.timber || 0) / LAD.timber)); EC.take(T, "timber", rough * LAD.timber); } else rough = want - have; // (no economy: scenario troops bring their own)
     if (have + rough < 1) { refuse("no ladders and no timber to make them"); return; }
     if (rough) prep = LAD.improviseS;
     for (const c of spots.slice(0, have + rough).sort((p, q) => p[3] - q[3])) lads.push({ x: c[1], y: c[2], up: false, next: 0 });
   }
-  u.esc = { f, px: P[0], py: P[1], nx: n[0], ny: n[1], lads, tower: tw?.id ?? null, climbS: tw ? LAD.towerClimbS : ladS, rep: tw ? LAD.towerRep : 1, H: tw ? ENG.siege_tower.bridgeH : ladH,
+  u.esc = { f, px: P[0], py: P[1], nx: n[0], ny: n[1], lads, tower: tw?.id ?? null, climbS: tw ? LAD.towerClimbS : Math.min(ladS, 1 + ladH / 1.1), rep: tw ? LAD.towerRep : 1, H: tw ? ENG.siege_tower.bridgeH : ladH,
     face, foot: footOut,
     phase: "approach", prepUntil: w.time + prep, inside: new Set(), then: o.then || null, t0: w.time, n0: u.members.length };
   const fac = Math.atan2(-n[1], -n[0]);
@@ -936,27 +942,27 @@ function towerEscalade(w, u, o, tp, refuse) {
   if (top > LAD.maxH) { refuse(`too high for ladders (${+top.toFixed(1)} m): take the wall beside it and go in by the tower's door`); return; }
   // where round the tower: the face toward the stormers, clear of the curtains that meet it and with firm ground at the foot
   const curt = (w.castles.find((c) => c.parts.includes(p))?.parts || []).filter((q) => q.kind === "curtain" || q.kind === "gatehouse");
-  const a0 = Math.atan2(u.ay - p.y, u.ax - p.x), footOut = 1.6 + 0.3, cand = [];
+  const free = ladderSpace(w,u), a0 = Math.atan2(u.ay - p.y, u.ax - p.x), footOut = 1.6 + 0.3, cand = [];
   for (let k = 0; k < 72; k++) {
     const a = k * Math.PI / 36, nx = Math.cos(a), ny = Math.sin(a), hx = p.x + nx * p.r, hy = p.y + ny * p.r, qx = hx + nx * footOut, qy = hy + ny * footOut;
     if (curt.some((q) => q.kind === "curtain" ? pointSeg(hx, hy, q.x0, q.y0, q.x1, q.y1) < q.th / 2 + 1.2 || pointSeg(qx, qy, q.x0, q.y0, q.x1, q.y1) < q.th / 2 + 1 : Math.hypot(qx - q.x, qy - q.y) < q.w / 2 + 1)) continue;
     if (castleCall(w, "insideCastle", qx, qy) || wetAt(w, qx, qy) || moatBefore(w, qx, qy, [nx, ny]) || castleCall(w, "groundOpen", qx, qy) === false) continue;
     let da = Math.abs(a - a0) % (2 * Math.PI); if (da > Math.PI) da = 2 * Math.PI - da;
-    cand.push([da, a, hx, hy, nx, ny]);
+    if (free(hx,hy)) cand.push([da, a, hx, hy, nx, ny]);
   }
   if (!cand.length) { refuse(`no footing for ladders round that tower${wetAt(w, p.x + Math.cos(a0) * (p.r + 2), p.y + Math.sin(a0) * (p.r + 2)) ? ": water at its foot" : ""}`); return; }
   cand.sort((q, r) => q[0] - r[0]);
   const T = w.teams[u.team], want = clamp(Math.round(u.members.length / LAD.perMen), 1, LAD.towerMax), spots = [];
   for (const c of cand) { if (spots.length >= want) break; if (spots.every((q) => Math.hypot(q[2] - c[2], q[3] - c[3]) >= LAD.spacing - 0.01)) spots.push(c); }
   let have = 0, rough = 0, prep = 0;
-  if (T.store) { have = Math.min(spots.length, Math.floor(T.store.ladders || 0)); EC.take(T, "ladders", have); rough = Math.min(spots.length - have, Math.floor((T.store.timber || 0) / LAD.timber)); EC.take(T, "timber", rough * LAD.timber); } else rough = spots.length;
+  if (T.store) { have = Math.min(spots.length, Math.floor(T.store.ladders || 0)); EC.take(T, "ladders", have); rough = Math.min(have ? 0 : spots.length, Math.floor((T.store.timber || 0) / LAD.timber)); EC.take(T, "timber", rough * LAD.timber); } else rough = spots.length;
   if (have + rough < 1) { refuse("no ladders and no timber to make them"); return; }
   if (rough) prep = LAD.improviseS;
   const lads = spots.slice(0, have + rough).map((c) => ({ x: c[2], y: c[3], nx: c[4], ny: c[5], up: false, next: 0 }));
   const m = spots[0], nx = m[4], ny = m[5], tx = -ny, ty = nx, px = m[2], py = m[3];
   const f = { type: "curtain_wall", x0: px - tx * 4, y0: py - ty * 4, x1: px + tx * 4, y1: py + ty * 4, building: b.id, team: b.team, towerLadder: true };
   const D = FEATURES.curtain_wall, ladS = D.climbS * (0.4 + 0.6 * top / (D.height || 10)) * LAD.longS;
-  u.esc = { f, px, py, nx, ny, lads, tower: null, climbS: ladS, rep: LAD.longRep, H: top, face: 0, foot: footOut, top: true, lvl: p.topLvl ?? 2, part: p.id,
+  u.esc = { f, px, py, nx, ny, lads, tower: null, climbS: Math.min(ladS, 1 + top / .85), rep: LAD.longRep, H: top, face: 0, foot: footOut, top: true, lvl: p.topLvl ?? 2, part: p.id,
     phase: "approach", prepUntil: w.time + prep, inside: new Set(), then: o.then || null, t0: w.time, n0: u.members.length };
   applyOrder(w, u, { kind: "move", x: px + nx * 12, y: py + ny * 12, facing: Math.atan2(-ny, -nx), raw: true, pace: o.pace || "quick" });
   u.path = (u.path || []).concat([[px + nx * 2.2, py + ny * 2.2]]);
@@ -977,7 +983,70 @@ export function releaseEscalade(w, u) {
     const b = E.f.building !== undefined ? w.buildings.find((q) => q.id === E.f.building) : null, c = b && castleOfB(w, b);
     const link = L.link; delete link.managed; link.head = 4; link.len = E.H * 1.15;
     if (c) castleCall(w, "addLink", c, link);
-    (Z.standing ||= []).push({ x: L.x, y: L.y, nx: L.nx ?? E.nx, ny: L.ny ?? E.ny, h: E.H, team: u.team, top: !!E.top, link, bid: b?.id });
+    (Z.standing ||= []).push({ x: L.x, y: L.y, nx: L.nx ?? E.nx, ny: L.ny ?? E.ny, h: E.H, face: E.face, foot: E.foot, team: u.team, top: !!E.top, link, bid: b?.id });
+  }
+}
+
+// A company hands off to individual files before it reaches the lip of the ditch.
+// Each file has one leader. Losing a ladder only redistributes that file.
+function ladderFiles(w, u, E, inside) {
+  const S = w.S, t = w.time, lanes = E.lads.filter(l => !l.broken);
+  if (!lanes.length) return;
+  const waiting = new Set(u.members.filter(i => S.alive[i] && !inside(i) && !isOnLadder(E,i)
+    && !S.posture[i] && S.status[i] < ST_SHAKEN && S.state[i] !== S_FIGHT
+    && S.state[i] !== S_FLEE && S.state[i] !== S_CAPT && S.busyT[i] <= t + .15));
+  for (const L of lanes) {
+    L.file = (L.file || []).filter(i => waiting.delete(i));
+    L.fx = L.x + (L.nx ?? E.nx) * E.foot;
+    L.fy = L.y + (L.ny ?? E.ny) * E.foot;
+  }
+  // Deal the nearest men out by rank so the leaders stay at the front.
+  while (waiting.size) {
+    const min = Math.min(...lanes.map(l => l.file.length));
+    for (const L of lanes) {
+      if (!waiting.size || L.file.length > min) continue;
+      let best, d = Infinity;
+      for (const i of waiting) {
+        const r = Math.hypot(S.x[i]-L.fx,S.y[i]-L.fy);
+        if (r < d) { best = i; d = r; }
+      }
+      L.file.push(best); waiting.delete(best);
+    }
+  }
+  for (const L of lanes) {
+    const nx = L.nx ?? E.nx, ny = L.ny ?? E.ny;
+    for (let k = 0; k < L.file.length; k++) {
+      const i = L.file[k], x = S.x[i], y = S.y[i];
+      const rank = Math.ceil(k/2), side = k === 0 ? 0 : k%2 ? -.53 : .53;
+      const tx = L.fx + nx*rank*1.22 - ny*side, ty = L.fy + ny*rank*1.22 + nx*side;
+      const d = Math.hypot(x-tx,y-ty);
+      S.busyT[i] = t + .18;
+      if (d < .18) {
+        S.vx[i] = S.vy[i] = 0; S.state[i] = S_IDLE; S.facing[i] = Math.atan2(-ny,-nx);
+        continue;
+      }
+      // A dry cut is slow but traversable. Use the castle grid around solid
+      // flanks instead of steering a whole formation up the near-vertical bank.
+      const open = (x,y) => castleCall(w, "groundOpen", x,y) !== false && !wetAt(w,x,y);
+      let dx = (tx-x)/d, dy = (ty-y)/d;
+      const look = Math.min(1.2,d);
+      if (!open(x+dx*look,y+dy*look)) {
+        const c = castleCall(w,"groundToward",x,y,L.fx,L.fy);
+        if (!c) continue;
+        const len = Math.hypot(c[0]-x,c[1]-y) || 1;
+        dx = (c[0]-x)/len; dy = (c[1]-y)/len;
+      }
+      const v = w.map.carved?.(x,y) > .1 ? 1.05 : 2.25;
+      if (open(x+dx*v*DT,y+dy*v*DT)) stepTo(w,i,x+dx*d,y+dy*d,v);
+    }
+    const i = L.file[0];
+    if (!L.up && t >= (L.downUntil || E.prepUntil) && i !== undefined && Math.hypot(S.x[i]-L.fx,S.y[i]-L.fy) < 1.2) {
+      L.lift ??= t;
+      if (t >= L.lift + LAD.raiseS) {
+        L.up = true; L.downUntil = 0; ladderLink(w,u,E,L,true);
+        if (E.phase === "raise") E.phase = "climb";
+      }
+    } else if (!L.up) L.lift = null;
   }
 }
 
@@ -989,21 +1058,36 @@ function escaladeTick(w, u) {
   E.f = nf;
   if (u.c?.broken) { endEscalade(w, u, "the attack broke"); return; }
   const dAnch = Math.hypot(u.ax - (E.px + E.nx * 2.2), u.ay - (E.py + E.ny * 2.2));
-  if (E.phase === "approach") { if (dAnch < 10 || (!u.path && dAnch < 30)) { E.phase = "raise"; E.raiseAt = Math.max(t, E.prepUntil) + LAD.raiseS; } else return; }
-  if (E.phase === "raise") {
-    if (E.tower !== null) { const tw = engineById(w, E.tower); if (!tw || tw.state === "burnt" || !tw.docked) { endEscalade(w, u, "the tower is lost"); return; } if (tw.bridge < 1) return; E.lads[0].up = true; ladderLink(w, u, E, E.lads[0], true); E.phase = "climb"; }
-    else if (t >= E.raiseAt) { for (const L of E.lads) if (!L.broken) { L.up = true; ladderLink(w, u, E, L, true); } E.phase = "climb"; }
-    else return;
+  if (E.phase === "approach") {
+    if (E.tower === null) {
+      if (dAnch > 33 && !u.members.some(i => Math.hypot(S.x[i]-E.px,S.y[i]-E.py) < 28)) return;
+      u.path = null; E.phase = "raise";
+    } else {
+      if (dAnch >= 10 && (u.path || dAnch >= 30)) return;
+      const tw = engineById(w, E.tower);
+      if (!tw || tw.state === "burnt" || !tw.docked) return endEscalade(w, u, "the tower is lost");
+      if (tw.bridge < 1) return;
+      E.lads[0].up = true; ladderLink(w, u, E, E.lads[0], true); E.phase = "climb";
+    }
   }
   // who is where: inside (over the wall) or out
   const f = E.f, fx = f.x1 - f.x0, fy = f.y1 - f.y0;
   const insideOf = E.top ? (i) => S.lvl[i] > 0 || !!castleCall(w, "insideCastle", S.x[i], S.y[i]) : (i) => (E.walk && S.lvl[i] > 0) || (S.x[i] - f.x0) * E.nx + (S.y[i] - f.y0) * E.ny < 0;
   let outN = 0, inN = 0;
   for (const i of u.members) { if (!S.alive[i]) continue; if (insideOf(i)) inN++; else outN++; }
+  if (E.tower === null) {
+    ladderFiles(w,u,E,insideOf);
+    if (E.phase !== "lodged" && outN) {
+      let x = 0, y = 0;
+      for (const i of u.members) if (S.alive[i] && !insideOf(i)) { x += S.x[i]; y += S.y[i]; }
+      u.ax = x/outN; u.ay = y/outN;
+    }
+    if (E.phase === "raise" && t > E.prepUntil + 240) return endEscalade(w,u,"no clear approach to the ladders");
+  }
   // ladders: one man at a time on each, fought at the top
   for (const L of E.lads) {
     if (L.broken) continue;
-    if (!L.up) { if (L.downUntil && t >= L.downUntil) { L.up = true; L.downUntil = 0; ladderLink(w, u, E, L, true); } continue; }
+    if (!L.up) continue;
     if (L.tower !== undefined) { const tw = engineById(w, L.tower); if (!tw || tw.state === "burnt") { L.broken = true; continue; } }
     // the ladder's foot, where the renderer stands it (engines.js: 2.6 m out from a castle curtain's face, 1.6 m from
     // a town wall's), so the men queue at its foot and not inside the masonry
@@ -1014,15 +1098,15 @@ function escaladeTick(w, u) {
       // up the ladder: he rises with his climb (the renderer draws him at this height — w.castleLevelH), leaning in as
       // the ladder does, from its foot out from the wall to its head at the parapet
       const f = L.tower !== undefined ? 0 : clamp(1 - (L.doneT - t) / Math.max(0.1, L.climbT || E.climbS), 0, 1), lean = L.tower !== undefined ? 0 : (out - (E.face ?? 0.5) - 0.3) * f;
-      S.x[i] = fx0 - lnx * lean; S.y[i] = fy0 - lny * lean; S.busyT[i] = t + 0.5; S.state[i] = S_MOVE; S.facing[i] = Math.atan2(-lny, -lnx);
-      if (L.tower === undefined) CH.set(i, E.H * f * 0.92);
+      place(w,i,fx0 - lnx * lean,fy0 - lny * lean); S.vx[i] = S.vy[i] = 0; S.busyT[i] = t + 0.5; S.state[i] = S_MOVE; S.facing[i] = Math.atan2(-lny, -lnx);
+      if (L.tower === undefined) CH.set(i, (E.H + .65) * f);
       if (t >= L.doneT) { CH.delete(i); climbTop(w, u, E, L, i); L.climber = -1; L.next = t + (L.tower !== undefined ? 0.2 : 1); }
       continue;
     }
     if (t < L.next) continue;
-    // the next man: the nearest outside, able, within 15 m of the foot; he steps up to it
-    let best = -1, bd = 15;
-    for (const i of u.members) {
+    // Only the leader of this file can mount. A siege tower uses its crew area.
+    let best = -1, bd = L.file ? .55 : 15;
+    for (const i of L.file ? L.file.slice(0,1) : u.members) {
       if (!S.alive[i] || S.status[i] >= ST_SHAKEN || S.posture[i] || insideOf(i) || isOnLadder(E, i)) continue;
       if (S.state[i] === S_FIGHT && L.tower === undefined) continue;
       const d = Math.hypot(S.x[i] - fx0, S.y[i] - fy0); if (d < bd) { bd = d; best = i; }
@@ -1058,15 +1142,15 @@ function escaladeTick(w, u) {
       S.busyT[i] = t + 0.5;
     }
     // most of them are over: the body forms inside and goes on (to the gate, then the keep)
-    if (inN >= Math.max(3, (inN + outN) * 0.6)) {
+    if (inN && (!outN || inN >= Math.max(3, (inN + outN) * 0.6))) {
       E.phase = "lodged"; u.ax = qx; u.ay = qy; u.path = null; u.hold = false;
       for (const i of u.members) if (insideOf(i)) S.busyT[i] = 0;
       const Tf = w.teams[f.team], goal = E.then || (Tf?.town ? { x: Tf.town.x, y: Tf.town.y } : { x: qx - E.nx * 60, y: qy - E.ny * 60 });
-      u.order = { kind: "assault", x: goal.x, y: goal.y, pace: "quick" }; u.path = [[goal.x, goal.y]]; u.pace = "quick";
+      u.order = { kind: w.siegeWar?.cfg.town && E.then ? "move" : "assault", x: goal.x, y: goal.y, pace: "quick" }; u.path = [[goal.x, goal.y]]; u.pace = "quick";
       w.events.push({ t: w.tick, kind: "escalade-lodged", team: u.team, unit: u.id, over: inN });
     }
   }
-  if (outN === 0 && E.phase === "lodged") { u.esc = null; return; }
+  if (outN === 0 && E.phase === "lodged") { releaseEscalade(w,u); return; }
   if (E.phase === "climb" && E.lads.every((L) => L.broken) && outN) endEscalade(w, u, "every ladder thrown down or broken");
   if (E.phase === "climb" && t - E.t0 > 900 && inN === 0) endEscalade(w, u, "the escalade failed");
 }
@@ -1080,7 +1164,7 @@ function ladderLink(w, u, E, L, on) {
   if (!on) { if (L.link) castleCall(w, "removeLink", c, L.link); L.link = null; return; }
   if (L.link) return;
   const lvl = E.lvl ?? wallWalkLevel(w, b, part), lnx = L.nx ?? E.nx, lny = L.ny ?? E.ny;
-  const link = { kind: L.tower !== undefined ? "bridge" : "ladder", a: { lvl: 0, x: L.x + lnx * (L.tower !== undefined ? 4 : 1.2), y: L.y + lny * (L.tower !== undefined ? 4 : 1.2) }, b: { lvl, x: L.x, y: L.y }, width: L.tower !== undefined ? 3 : 1, speed: L.tower !== undefined ? 0.8 : E.H / E.climbS, team: u.team, managed: "siege", src: "siege" };
+  const link = { kind: L.tower !== undefined ? "bridge" : "ladder", a: { lvl: 0, x: L.x + lnx * (L.tower !== undefined ? 4 : E.foot), y: L.y + lny * (L.tower !== undefined ? 4 : E.foot) }, b: { lvl, x: L.x, y: L.y }, width: L.tower !== undefined ? 3 : 1, speed: L.tower !== undefined ? 0.8 : E.H / E.climbS, team: u.team, managed: "siege", src: "siege" };
   const r = castleCall(w, "addLink", c, link);
   L.link = r && typeof r === "object" ? r : link;
   if (S_HAS_LVL(w)) E.walk = { lvl, x: E.px, y: E.py };
@@ -1130,11 +1214,11 @@ function climbTop(w, u, E, L, i) {
     if (w.rng.next() < 0.55 && cs) { const r = w.rng.next(); fell(cs.ctx, i, def, r < 0.25 ? W_INSTANT : r < 0.6 ? W_MORTAL : W_INCAP, "fall"); Z.stats.fell++; }
     else { S.busyT[i] = w.time + 8; S.stress[i] += 0.15 * (1.3 - S.courage[i]); place(w, i, L.x + (L.nx ?? E.nx) * 3, L.y + (L.ny ?? E.ny) * 3); }
     for (const o of u.members) if (S.alive[o] && Math.hypot(S.x[o] - L.x, S.y[o] - L.y) < 10) S.stress[o] += 0.02 * (1.3 - S.courage[o]); // they see him fall
-    if (L.tower === undefined && w.rng.next() < LAD.pushOff * (E.top ? LAD.longRep : 1)) { L.up = false; if (w.rng.next() < 0.3) L.broken = true; else L.downUntil = w.time + 20; ladderLink(w, u, E, L, false); w.events.push({ t: w.tick, kind: "ladder-pushed", team: u.team, x: L.x, y: L.y, broken: !!L.broken }); }
+    if (L.tower === undefined && w.rng.next() < LAD.pushOff * (E.top ? LAD.longRep : 1)) { L.up = false; L.lift = null; if (w.rng.next() < 0.3) L.broken = true; else L.downUntil = w.time + 20; ladderLink(w, u, E, L, false); w.events.push({ t: w.tick, kind: "ladder-pushed", team: u.team, x: L.x, y: L.y, broken: !!L.broken }); }
     return;
   }
   // over: he stands on the wall-walk (a castle's: its level, and castle.js takes him on from there), else drops inside
-  if (E.walk) { place(w, i, E.walk.x + L.x - E.px + (w.rng.next() - 0.5) * 0.8, E.walk.y + L.y - E.py + (w.rng.next() - 0.5) * 0.8); S.lvl[i] = E.walk.lvl; }
+  if (E.walk) { place(w, i, E.walk.x + L.x - E.px + (w.rng.next() - 0.5) * 0.8, E.walk.y + L.y - E.py + (w.rng.next() - 0.5) * 0.8); S.lvl[i] = E.walk.lvl; castleCall(w,"setLevel",i,E.walk.lvl); }
   else if (!(E.f.building !== undefined && landOnWalk(w, i, L.x - (L.nx ?? E.nx) * 0.9, L.y - (L.ny ?? E.ny) * 0.9, E.f.building))) place(w, i, hx + (w.rng.next() - 0.5) * 1.5, hy + (w.rng.next() - 0.5) * 1.5); // (a town wall manned at the ladder's head: he steps onto its walk among them — townwall.js)
   S.busyT[i] = w.time + 1; S.state[i] = S_IDLE;
   E.inside.add(i); Z.stats.climbed++;
@@ -1147,8 +1231,13 @@ function endEscalade(w, u, why) {
 }
 function collectLadders(w) {
   const out = [];
-  for (const u of w.units.values()) { const E = u.esc; if (!E || E.phase === "approach") continue; /* (still being carried up: not lying at the wall yet) */ for (const L of E.lads) if (L.tower === undefined && !L.broken) out.push({ x: L.x, y: L.y, nx: L.nx ?? E.nx, ny: L.ny ?? E.ny, up: L.up, h: E.H, team: u.team, climber: L.climber >= 0, top: !!E.top }); }
-  for (const L of w.siege.standing || []) if (!L.gone) out.push({ x: L.x, y: L.y, nx: L.nx, ny: L.ny, up: true, h: L.h, team: L.team, climber: false, top: L.top });
+  for (const u of w.units.values()) {
+    const E = u.esc; if (!E) continue;
+    for (const L of E.lads) if (L.tower === undefined && !L.broken && (L.up || L.lift != null))
+      out.push({ x:L.x, y:L.y, nx:L.nx ?? E.nx, ny:L.ny ?? E.ny, up:L.up, lift:L.lift, raiseS:LAD.raiseS,
+        face:E.face, foot:E.foot, h:E.H, team:u.team, climber:L.climber >= 0, top:!!E.top });
+  }
+  for (const L of w.siege.standing || []) if (!L.gone) out.push({ x: L.x, y: L.y, nx: L.nx, ny: L.ny, up: true, h: L.h, face:L.face, foot:L.foot, team: L.team, climber: false, top: L.top });
   return out;
 }
 

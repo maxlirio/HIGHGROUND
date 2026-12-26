@@ -124,7 +124,7 @@ export function approachOf(map, x, y, layout) {
 export function buildCastle(w, layout, site, team, castleApi = null) {
   let real = null;
   if (castleApi?.castleFromLayout) {
-    try { real = castleApi.castleFromLayout(w, layout, { x: site.x, y: site.y, team, facing: site.facing }); } catch (e) { real = null; console.warn("castleFromLayout failed, laying a fallback castle", e); }
+    try { real = castleApi.castleFromLayout(w, site.layout || layout, { x: site.x, y: site.y, team, facing: site.facing }); } catch (e) { real = null; console.warn("castleFromLayout failed, laying a fallback castle", e); }
   }
   if (real) return normaliseCastle(w, real, layout, site, team);
   return fallbackCastle(w, layout, site, team);
@@ -406,7 +406,15 @@ function placeHost(w, G, list, train) {
   for (let k = 0; k < (train.trebuchet || 0); k++) eng("trebuchet", tpos(180 + (k % 2) * 12, (k - (train.trebuchet - 1) / 2) * 26), "packed");
   for (let k = 0; k < (train.mangonel || 0); k++) eng("mangonel", tpos(100, (k % 2 ? 1 : -1) * (40 + 16 * Math.floor(k / 2))), "ready");
   for (let k = 0; k < (train.mantlet || 0); k++) eng("mantlet", tpos(92, (k - (train.mantlet - 1) / 2) * 5 + ((k % 2) ? 40 : -40) * 0), "ready");
-  for (let k = 0; k < (train.ram || 0); k++) eng("ram", at(300, 30 + k * 12), "packed");
+  // Campaign rams arrive assembled on the gate road. A heavy ram starting
+  // in the distant camp can otherwise take longer to arrive than a blockade.
+  const road=G.cfg.town&&C.gates.find(g=>g.ring==="outer");
+  for(let k=0;k<(train.ram||0);k++) {
+    if(!road) {eng("ram",at(300,30+k*12),"packed");continue;}
+    const q=gateGeomOut(G,road), d=68+k*18;
+    const ram=eng("ram",{x:q.x+d*q.nx,y:q.y+d*q.ny},"ready");
+    if(ram)ram.facing=ram.baseFacing=Math.atan2(-q.ny,-q.nx);
+  }
   for (let k = 0; k < (train.siege_tower || 0); k++) eng("siege_tower", at(300, -40 - k * 14), "packed");
   // the ram and the tower are framed up in the camp; the mangonels lay on the wall-walk (the men on it)
   for (const e of w.siege?.engines || []) {
@@ -489,6 +497,7 @@ function siegeWarSystem(w, G) {
   if (di > G.lastDay) { G.lastDay = di; dayTick(w, G, di); if (G.outcome) return; }
   if (w.tick % 10 === 3) worksTick(w, G, day);
   if (w.tick % 20 === 5) phaseTick(w, G);
+  if (!fast && G.cfg.town && G.assault?.on)columnsTick(w,G);
   if (!fast && G.think) G.think(w, G);  // (the generals' tactical thoughts: siege-ai.js)
   if (w.tick % 20 === 11) judge(w, G);
 }
@@ -613,6 +622,7 @@ function killN(w, G, team, n) {
 // ── works in the camp: ladders, a ram, a tower, mantlets — made by the host's own carpenters (days), the engine's crew
 // drafted out of a company of foot (nobody is conjured: the men are taken from the foot)
 export function startWork(w, G, kind, bid) {
+  if (G.cfg.town && G.att===G.PLAYER && ENGINES.includes(kind) && kind!=="mantlet") return null;
   const W = WORKS[kind]; if (!W) return null;
   if (G.works.some((q) => q.kind === kind && !q.done)) return null;
   if (kind === "fill") { const b = w.buildings.find((x) => x.id === (bid ?? G.ai[G.att].target)); if (!b || !moatBefore(w, G, b)) return null; bid = b.id; }
@@ -688,6 +698,26 @@ function phaseTick(w, G) {
   if (G.phase === "keep" && prev !== "keep") note(w, G, { kind: "keep", kicker: C.keep?.ward ? "The inner ward" : "The keep", text: `${cap(G.names.side(G.def))} hold out in ${C.keep?.ward ? "the inner ward" : "the keep"}: the last refuge`, good: G.def, x: C.keep?.x, y: C.keep?.y, sal: 0.8, once: "keep" });
   if (G.phase === "inside" && prev !== "inside" && prev !== "keep") note(w, G, { kind: "inside", kicker: "In the bailey", text: `${cap(G.names.side(G.att))} are inside the curtain: the fight is in the bailey`, good: G.att, x: C.x, y: C.y, sal: 0.9, once: "inside" });
 }
+// In Kingdoms, a decisive occupation of the courtyard can end a siege.
+// Count living fighters at their actual positions, never unit destinations,
+// artillery crews, prisoners or fugitives. Fast-forward cannot fill the timer.
+export const OCCUPY_SECONDS=10;
+export function occupation(w,G) {
+  const S=w.S,inside=[0,0],yard=G.castle.real?.rings.at(-1)?.poly||G.castle.poly;
+  for(const team of [G.att,G.def])for(const u of G.units[team]) {
+    if(u.state==="routing"||ARMS[u.arm].engine||u.role==="miners")continue;
+    for(const id of u.members) {
+      if(!S.alive[id]||S.status[id]>=ST_FLEE||S.state[id]===S_CAPT||S.state[id]===S_FLEE)continue;
+      if(S.lvl[id]||w.castleM?.link[id]>=0||w.siege?.climbH?.has(id))continue;
+      if(inPoly(yard,S.x[id],S.y[id]))inside[team]++;
+    }
+  }
+  const attackers=inside[G.att],defenders=inside[G.def];
+  const winning=attackers>=8 && attackers>defenders && !G.fast;
+  const since=winning?(G.control?.since??w.time):null;
+  const elapsed=since===null?0:Math.max(0,w.time-since);
+  return G.control={attackers,defenders,since,elapsed};
+}
 // how it ends
 function judge(w, G) {
   if (G.outcome) return;
@@ -697,9 +727,12 @@ function judge(w, G) {
   G.fight = [0, 0]; G.fight[G.def] = defFight; G.fight[G.att] = attFight;
   const C = G.castle;
   if (defFight === 0) { end(w, G, G.att, "taken", defAll ? "the last of the garrison threw down their arms" : "the last of the garrison fell"); return; }
+  if(G.cfg.town && occupation(w,G).elapsed>=OCCUPY_SECONDS) {
+    end(w,G,G.att,"taken","the attackers held the courtyard for ten seconds");return;
+  }
   // the keep entered and hardly a man left standing in it
-  if (G.phase === "keep" && G.now && G.now.attKeep > 10 && G.now.defKeep < Math.max(4, G.now.attKeep * 0.15)) { end(w, G, G.att, "taken", `${C.keep?.ward ? "the inner ward" : "the keep"} was stormed`); return; }
-  if (G.hunger >= 7) { end(w, G, G.att, "starved", `after ${Math.round(G.hunger)} days without bread the garrison opened the gate`); return; }
+  if (!G.cfg.town && G.phase === "keep" && G.now && G.now.attKeep > 10 && G.now.defKeep < Math.max(4, G.now.attKeep * 0.15)) { end(w, G, G.att, "taken", `${C.keep?.ward ? "the inner ward" : "the keep"} was stormed`); return; }
+  if (G.hunger >= (G.cfg.town?3:7)) { end(w, G, G.att, "starved", `after ${Math.round(G.hunger)} days without bread the garrison opened the gate`); return; }
   if (attFight < 10) end(w, G, G.def, "abandoned", "the besieging host was all but destroyed");
 }
 export function end(w, G, winner, how, why, { yielded = how === "terms" || how === "starved" } = {}) {
@@ -842,7 +875,7 @@ export function siegeCommand(w, G, team, kind, o = {}) {
     case "countermine": { if (team !== G.def) return "the garrison countermines"; const b = w.buildings.find((q) => q.id === o.bid) || nearestSection(G, o.x, o.y); if (!b) return "no wall there"; return startPost(w, G, b, units[0] || null) ? null : "no men to spare for a listening post"; }
     case "repair": { if (team !== G.def) return "only the garrison repairs its walls"; const b = w.buildings.find((q) => q.id === o.bid) || nearestSection(G, o.x, o.y); if (!b) return "no wall there"; const u = units[0] || freeFoot(w, G); return startRepair(w, G, b, u) ? null : "no men to spare"; }
     case "build": { if (team !== G.att) return "the besiegers build engines"; return startWork(w, G, o.what, o.bid) ? null : o.what === "fill" ? "no moat before the stretch the engines are laid on (or it is being filled)" : "that is already being built"; }
-    case "assault": return startAssault(w, G, o.how || "all", units.length ? units : null);
+    case "assault": return team!==G.att?"only the besiegers storm the castle":startAssault(w, G, o.how || "all", units.length ? units : null);
     case "callOff": return callOff(w, G, team);
     case "stormKeep": return team !== G.att ? "only the besiegers storm the keep" : G.stormKeep ? G.stormKeep(units) : "no one to lead it";
     case "reserve": return team !== G.att ? "only the besiegers have a reserve to send" : !G.assault?.on && G.phase !== "inside" && G.phase !== "keep" ? "there is no assault under way" : G.sendReserve ? G.sendReserve(units) : "no one to lead it";
@@ -862,9 +895,157 @@ export function nearestSection(G, x, y, ring = null) { let best = null, bd = Inf
 // the assault: the stormers to the breach, the ram to the gate, the ladders to the wall, the tower docked — with
 // a feint elsewhere to draw the defenders off; the bows come up to shoot the wall-walk clear. (units: the
 // player's own choice; null = the AI's plan, siege-ai.js assaultPlan)
+// Campaign assault columns. A secondary order goes to the selected companies
+// only. Route changes never teleport a company once the fighting has begun.
+export function entryPoint(G, how) {
+  const C=G.castle;
+  if(how==="sap") {
+    const wall=C.sections.find(b=>b.weak);
+    if(!wall || wall.ground==="rock")return null;
+    const g=secGeom(G,wall), k=Math.floor(wall.mods.length/2);
+    return {...modPoint(G,wall,k),nx:g.nx,ny:g.ny,b:wall,k};
+  }
+  const gate=C.gates.find(b=>b.entry===how);
+  return gate?{...gateGeomOut(G,gate),b:gate}:null;
+}
+const openEntry=p=>p.k===undefined?gateDown(p.b):p.b.ruin||p.b.mods[p.k]<=0;
+const readyFoot=u=>u.members.length&&!u.esc&&u.state!=="routing"&&!ARMS[u.arm].engine&&
+  !ARMS[u.arm].mounted&&!ARMS[u.arm].missile&&!["miners","works","post"].includes(u.role);
+function columnOrder(w,u,p,through) {
+  const d=through?-9:p.b.iron?32:p.k===undefined?5:3;
+  const x=p.x+p.nx*d,y=p.y+p.ny*d;
+  u.role="assault";
+  u.entryOrder={p,through,x,y};
+  issueOrder(w,[u.id],{kind:"castle_move",x,y,immediate:true,pace:"quick",formation:"column",
+    facing:Math.atan2(-p.ny,-p.nx)});
+}
+function startColumn(w,G,p,units,second=null) {
+  if(second) {
+    // Draw up both parties together at first light. Once fighting, every
+    // subsequent change of target is a march from the current position.
+    const flank=units.splice(Math.ceil(units.length/2));
+    if(!G.assault?.on)formUp(w,G,second.b.entry||"sap",flank,second);
+    for(const u of flank)columnOrder(w,u,second,openEntry(second));
+  }
+  const drawn=p.b.entry!=="inner"&&!G.assault?.on&&formUp(w,G,p.b.entry||"sap",units,p);
+  for(const u of units)columnOrder(w,u,p,openEntry(p));
+  if(!G.assault?.on) {
+    G.assault={on:true,t0:w.time,day:dayOf(w,G),how:p.b.entry||"sap",n0:menOf(w,G,G.att),wave:1,def0:menOf(w,G,G.def)};
+    G.stats.assaults++;
+  }
+  note(w,G,{kind:"assault",kicker:drawn?"First light":"New orders",
+    text:second?"Attack both "+p.b.label+" and "+second.b.label:units.length+" "+(units.length===1?"company advances":"companies advance")+" on "+p.b.label,
+    good:G.att,x:p.x,y:p.y,sal:.8});
+  return null;
+}
+
+// Men have to reach the door or exposed foundation and survive there. Only
+// the leading file can work. A second company is better used elsewhere.
+function columnsTick(w,G) {
+  const S=w.S, work=new Map(), inner=entryPoint(G,"inner"), castle=G.castle.real;
+  for(const u of G.units[G.att]) {
+    const a=u.entryOrder;
+    if(!a)continue;
+    const {p,through,x,y}=a, order=u.pendingOrder||u.order;
+    if(!readyFoot(u)||!G.assault?.on||Math.hypot(order?.x-x,order?.y-y)>1) {
+      u.entryOrder=null;
+      continue;
+    }
+    if(!through&&openEntry(p)) {columnOrder(w,u,p,true);continue;}
+    let hands=0, entered=0;
+    for(const id of u.members) {
+      if(!S.alive[id]||S.lvl[id]||S.status[id]>=ST_FLEE||S.state[id]===S_CAPT||S.state[id]===S_FLEE)continue;
+      const dx=S.x[id]-p.x,dy=S.y[id]-p.y;
+      if(dx*p.nx+dy*p.ny < -4)entered++;
+      if(S.state[id]!==S_FIGHT&&Math.hypot(S.x[id]-x,S.y[id]-y)<5.5)hands++;
+    }
+    if(through) {
+      if(entered>=Math.min(6,u.members.length)) {
+        if(inner&&p.b.ring==="outer")columnOrder(w,u,inner,openEntry(inner));
+        else {
+          u.entryOrder=null;
+          issueOrder(w,[u.id],{kind:"move",x:G.castle.x,y:G.castle.y,immediate:true,pace:"quick"});
+        }
+      }
+      continue;
+    }
+    const task=work.get(p.b)||{p,hands:0};
+    task.hands+=hands;
+    work.set(p.b,task);
+  }
+  G.columns=[];
+  // A foothold beside the windlass lets climbers cut the chains, unless
+  // defenders still control the gate roof. Ground troops cannot help here.
+  for(const gate of G.castle.gates) {
+    if(!castle||!gate.part||gateDown(gate))continue;
+    const onWalk=team=>{
+      let count=0;
+      for(const u of G.units[team])if(u.state!=="routing")for(const i of u.members) {
+        if(S.alive[i]&&S.lvl[i]&&S.status[i]<ST_FLEE&&S.state[i]!==S_CAPT&&
+           w.castleM?.link[i]<0&&Math.hypot(S.x[i]-gate.x,S.y[i]-gate.y)<gate.part.w/2+6) {
+          const edge=castle.walkways.edges[w.castleM.edge[i]];
+          if(edge&&castle.parts[edge.part-1]?.ring===gate.part.ring)count++;
+        }
+      }
+      return count;
+    };
+    const attackers=onWalk(G.att);
+    if(attackers<4||attackers<=onWalk(G.def))continue;
+    SG.gateHit(w,gate,DT/10,"chains",false,G.att);
+    G.columns.push({label:"Cutting chains at "+gate.label,crew:attackers,left:(gate.gl+gate.gpc)/2});
+  }
+  for(const [b,{p,hands}] of work) {
+    if(b.iron) {
+      const ram=w.siege.engines.find(e=>e.kind==="ram"&&e.tgt?.b===b);
+      G.columns.push({label:b.label,status:ram?.status||"Waiting for ram",left:((b.gl??1)+(b.gpc??1))/2});
+      continue;
+    }
+    const crew=Math.min(6,hands);
+    let left;
+    if(p.k===undefined) {
+      SG.gateHit(w,b,crew*DT/(6*32*b.reinforcement),"axes",false,G.att);
+      left=((b.gl??1)+(b.gpc??1))/2;
+    } else {
+      const k=p.k, hp=b.hpMax/b.mods.length;
+      if(crew) {
+        b.mods[k]=Math.max(0,b.mods[k]-hp*crew*DT/(6*44*(.8+.26*G.cfg.town.build.walls)));
+        if(!b.mods[k])SG.breach(w,b,k,{team:G.att},"sap");
+        else SG.modState(w,b,k,{team:G.att});
+      }
+      left=modHp(b,k);
+    }
+    G.columns.push({label:b.label,crew,left});
+  }
+}
+
 export function startAssault(w, G, how, units) {
   if (G.outcome) return "it is over";
-  const drawn = formUp(w, G, how, units);
+  if(["road","side","sap","inner","divide"].includes(how)) {
+    if(!G.cfg.town)return "no such approach";
+    if(units&&!units.length)return "select a company of infantry";
+    const p=entryPoint(G,how==="divide"?"road":how);
+    const second=how==="divide"&&(entryPoint(G,"side")||entryPoint(G,"sap"));
+    if(how==="divide"&&!second)return "no second infantry route";
+    const foundation=[p,second].find(a=>a?.k!==undefined);
+    if(foundation&&moatBefore(w,G,foundation.b))return "fill the moat at C before sending sappers";
+    if(!p)return "no such approach";
+    const party=(units||G.units[G.att]).filter(u=>readyFoot(u)&&
+      (how!=="inner"||insideCastle(w,G,u.ax,u.ay)));
+    if(!party.length)return how==="inner"?"bring infantry inside the outer walls first":"select foot soldiers for this approach";
+    if(second&&party.length<2)return "choose at least two infantry companies to divide the attack";
+    if(p.b.iron&&!openEntry(p)) {
+      const ram=w.siege.engines.find(e=>e.team===G.att&&e.kind==="ram"&&e.state==="ready"&&w.units.has(e.unit));
+      if(!ram)return "iron gate — bring a ready ram, take the gatehouse or attack another entrance";
+      applyOrder(w,w.units.get(ram.unit),{kind:"batter",x:p.x,y:p.y,bid:p.b.id});
+    }
+    return startColumn(w,G,p,party,second);
+  }
+  if(G.cfg.site?.layout?.moat&&["all","escalade","tower"].includes(how)) {
+    const target=G.castle.sections.find(b=>b.id===G.ai[G.att].target);
+    if(target&&moatBefore(w,G,target)&&!(how==="all"&&breaches(G,"outer").length))
+      return "fill the moat at the target wall or take a bridge to a gate";
+  }
+  const drawn = G.cfg.town&&G.assault?.on?null:formUp(w, G, how, units);
   const plan = G.assaultPlan ? G.assaultPlan(w, G, how, units) : null;
   if (drawn) note(w, G, { kind: "formup", kicker: "Before dawn", text: `In the dark ${drawn.n} of ${G.names.side(G.att)} file forward and lie down ${drawn.where}, a long bowshot from the wall`, good: G.att, x: drawn.x, y: drawn.y, sal: 0.5 });
   if (plan && typeof plan === "string") return plan;
@@ -879,11 +1060,12 @@ const C_ = (G) => G.castle;
 // companies that will go in (and the bows) are put on a start line ~95 m before the stretch they will storm — the
 // walk there is done in the dark, off the clock, as a day's walking is when days pass (settle). Nobody in contact moves.
 const FORM_M = 95;
-export function formUp(w, G, how, units) {
+export function formUp(w, G, how, units, approach=null) {
   const C = G.castle, A = G.ai[G.att], open = breaches(G, "outer").filter((q) => !q.plug?.done);
   const gate = C.gates.find((g) => g.ring === "outer" && !g.ruin && !g.waterSide);
   let p, n;
-  if ((how === "all" || how === "breach") && open.length) { const q = open[0], g = secGeom(G, q.b); p = modPoint(G, q.b, q.k); n = [g.nx, g.ny]; }
+  if(approach) {p=approach;n=[p.nx,p.ny];}
+  else if ((how === "all" || how === "breach") && open.length) { const q = open[0], g = secGeom(G, q.b); p = modPoint(G, q.b, q.k); n = [g.nx, g.ny]; }
   else if (how === "gate" && gate) { const q = gateGeomOut(G, gate); p = q; n = [q.nx, q.ny]; }
   else { const b = w.buildings.find((q) => q.id === A.target) || pickBombardSection(w, G); if (!b) return null; const g = secGeom(G, b); p = { x: g.x, y: g.y }; n = [g.nx, g.ny]; }
   const S = w.S, list = (units || G.units[G.att]).filter((u) => u.members.length && !u.esc && u.state !== "routing" && !["post", "guard", "miners", "works", "engine", "horse"].includes(u.role) && !ARMS[u.arm].engine && !ARMS[u.arm].mounted && !(u.c?.contactT >= 0 && w.time - (u.c.lastContact ?? u.c.contactT) < 10));
@@ -900,7 +1082,7 @@ export function formUp(w, G, how, units) {
     u.ax = tx; u.ay = ty; u.path = null; u.facing = Math.atan2(-n[1], -n[0]) - Math.PI / 2; u.finalFacing = Math.atan2(-n[1], -n[0]);
     u.order = { kind: "hold", x: tx, y: ty, facing: u.finalFacing }; moved += u.members.length;
   };
-  foot.forEach((u) => { const lat = ((k % 5) - 2) * 36, row = Math.floor(k / 5); place(u, FORM_M + row * 28, lat); k++; });
+  foot.forEach((u) => { const lat = ((k % 5) - (G.cfg.town?(Math.min(5,foot.length)-1)/2:2)) * 36, row = Math.floor(k / 5); place(u, FORM_M + row * 28, lat); k++; });
   bows.forEach((u, i) => place(u, FORM_M + 35 + Math.floor(i / 5) * 25, ((i % 5) - 2) * 40));
   if (w.siege) w.siege.prev = null; // (siege.js barrierResolve: not steps through a wall)
   if (!moved) return null;

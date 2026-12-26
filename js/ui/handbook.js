@@ -236,7 +236,7 @@ export const HANDBOOK = [
 <li><b>Steady spears braced:</b> they check the horse but do not stop it. “Many horses will refuse. Better when they are shaken or scattered.”</li>
 <li><b>Ridden down:</b> loose order, bowmen, men already running, other horse, lines only one or two ranks deep, shaken shallow bodies, and foot caught on the move. “Loose, shaken or bowmen: a charge will ride them down.”</li></ul>
 <p>A <b>wedge</b> (★) drives deep; a <b>line</b> hits the most men.</p>` },
-    { h: "Bows: volleys, at will, hold fire", html: `<p>Select bowmen and the order menu shows <b>Bows: At will · Volleys · Hold fire</b>.</p>
+    { h: "Fire orders", html: `<p>Select a ranged company and open the order menu to choose <b>At will</b>, <b>Volleys</b> or <b>Hold fire</b>.</p>
 <ul><li><b>At will</b>: each man shoots as he finds a mark. A longbowman looses 6–10 shafts a minute, a crossbowman 2–3.</li>
 <li><b>Volleys</b>: the whole company looses together at the body nearest the spot you click (or at the ground there), about every 7 s for longbows and every 20 s for crossbows.</li>
 <li><b>Hold fire</b>: they keep their arrows.</li></ul>
@@ -272,11 +272,13 @@ export const HANDBOOK = [
     { h: "Captains and initiative", html: `<p>Set each company's <b>Initiative</b> in its panel:</p><ul><li><b>On</b>: the captain acts on his own.</li><li><b>Ask me</b>: he proposes with a card and an 8-second countdown.</li><li><b>Off</b>: he waits for your word.</li></ul>
 <p>Cards offer to:</p><ul><li>charge unguarded bowmen;</li><li>take a flank;</li><li>pursue;</li><li>fall back;</li><li>get into cover;</li><li>go to a company in trouble.</li></ul>
 <p>Click the card itself to look at the target. At most three show at once. A captain keeps quiet while his company is holding, digging in, in ambush, forming up or assaulting.</p>` },
-    { h: "Dig in, and Ambush", html: `<p><b>Dig in</b> (foot only) works where they stand:</p>
+    { h: "Dig in, ambush and lie low", html: `<p><b>Dig in</b> (foot only) works where they stand:</p>
 <ul><li><b>Bowmen</b> plant <b>stakes</b> 3 m in front, as wide as their front, in about a minute. Horses cannot cross stakes, and those that try are impaled.</li>
 <li><b>Other foot</b> dig a <b>ditch</b> 4 m in front in about two minutes. It checks a charge, tumbles riders at speed, and gives the defenders cover and an edge.</li></ul>
 <p>The work stops if they are attacked or break.</p>
-<p><b>Ambush</b> (foot and light troops) sends them to wait at the spot; their captain keeps quiet. Choose the ground: the order menu notes “ambush ground” where troops are hard to spot, and the Cover overlay shows concealment.</p>` },
+<p>In solo battles, select infantry and use the stance buttons where they stand, or choose a destination and give the order there. They hold fire on the way.</p>
+<p><b>Ambush</b> hides the company once its banner and at least 60% of its soldiers are in ground with 35% concealment or more. Check the Cover overlay for trees and dense scrub. Spears rush out at 24 m. Ranged troops open fire at 55 m.</p>
+<p><b>Lie low</b> behind a ridge to break the enemy’s sight line. Even in the open, a low target is harder to hit. The company holds fire until you order it up or an enemy closes to 12 m.</p>` },
     { h: "Rivers and crossings", html: `<p>A march that meets water goes round by a ford or bridge if that is not much longer. Otherwise the company <b>builds a crossing</b> where it is:</p>
 <ul><li><b>fascines</b> to fill a ditch or moat up to 12 m wide, in under a minute or so;</li><li>a <b>trestle bridge</b> over a stream up to 15 m wide and 3 m deep, in a few minutes.</li></ul>
 <p>Building is slower with few men, without timber in store, or under arrows. Nobody bridges a real river: find a ford.</p>

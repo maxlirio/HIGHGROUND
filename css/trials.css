@@ -1,0 +1,61 @@
+body[data-page="path"] main { width:min(1080px,100%); margin:auto; }
+body[data-page="path"] .vista::after {background:#061016a8;}
+#path { width:100%; padding:clamp(16px,2.2vw,34px); border:1px solid var(--edge); box-shadow:0 12px 50px #0008; background:var(--panel-fill); font:15px/1.5 var(--ui); }
+#path :is(.trial-head,.trial-foot,.choices,.trial-controls) { display:flex; align-items:center; gap:8px; }
+#path :is(.trial-head,.trial-foot) { justify-content:space-between; }
+#path small { font:600 12px/1.4 var(--ui); text-transform:uppercase; color:var(--gold); letter-spacing:.14em; }
+#path h2 { margin-top:4px; }
+.score { color:var(--dim); text-align:right; }
+.score b { color:var(--gold); margin-left:12px; white-space:nowrap; }
+.trail { display:flex; position:relative; justify-content:space-between; margin:16px 0 24px; }
+.trail::before { content:""; height:1px; position:absolute; left:22px; right:22px; top:20px; background:linear-gradient(to right,var(--gold),#a08c5c66); }
+.trail button { position:relative; padding:0; border-radius:50%; height:40px; width:40px; border-color:#ac935e; font:600 18px var(--display); }
+.trail button:disabled { background:#101b20; opacity:1; color:#a4abad; border-color:#4d5655; }
+.trail button[aria-current=step] { box-shadow:0 0 0 3px #0a1219,0 0 0 4px var(--gold); }
+.trail button small { position:absolute; top:100%; left:50%; transform:translateX(-50%); white-space:nowrap; }
+.trial-layout { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(295px,1fr); align-items:center; gap:clamp(16px,2.3vw,36px); }
+.trial-map { position:relative; box-shadow:0 4px 24px #0005; border:1px solid #d3af6c; }
+.chart-art { display:block; width:100%; }
+#path .post { position:absolute; width:clamp(34px,3.5vw,48px); aspect-ratio:1; padding:0; transform:translate(-50%,-50%); border:2px solid #fff0c7; border-radius:50%; background:#253636; box-shadow:0 2px 6px #332212aa,0 0 0 2px #352617; font:700 19px var(--display); }
+#path .post[aria-pressed=true], #path .post:enabled:hover, #path .post:focus-visible { background:#883824; outline:2px solid #fff3bf; outline-offset:4px; }
+#path .post[disabled] { opacity:.6; }
+#path .post[disabled][aria-pressed=true] { opacity:0; }
+#path .post:disabled { cursor:default; }
+#path :is(.commit,.choices [aria-pressed=true],.trail [aria-current=step]) { background:var(--gilt); color:#1c1811; border-color:#e2c994; font-weight:700; }
+#path .commit { flex:1; text-align:center; text-decoration:none; padding:12px; }
+#path .commit:hover:enabled { filter:brightness(1.08); }
+.trial-panel>p { margin:8px 0 14px; font:clamp(17px,1.36vw,22px)/1.42 Georgia,serif; }
+.reading { min-height:57px; padding:8px 12px; color:#e2dccb; background:#060f1577; border-left:2px solid #aa9259; font-size:14px; display:block; align-content:center; }
+.choices { margin:10px 0; }
+.choices button,.trial-controls button { padding:10px 8px; font-size:14px; }
+.choices button { flex:1; }
+#path .clue { margin:10px 0; font:italic 16px/1.4 Georgia,serif; color:#e8cf9e; }
+.trial-controls { margin-top:14px; }
+.verdict { padding:12px; background:#6a362844; border-left:2px solid #c48167; }
+.verdict.pass { background:#375c4644; border-color:#85b78a; }
+.verdict b { display:block; color:var(--gold); margin-bottom:5px; }
+.trial-foot { color:var(--dim); font-size:13px; margin-top:16px; }
+#path a { color:var(--gold); font-weight:600; }
+.finish { text-align:center; padding:32px 0; }
+.finish p { margin:20px 0; }
+.flying { stroke-dasharray:.1 1; stroke-dashoffset:.1; animation:flight .5s .72s ease-in 1; }
+@keyframes flight { to { stroke-dashoffset:-1; } }
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.still) .ridge-hit { animation:mark-impact .15s 1.18s backwards; }
+  @keyframes mark-impact { from { opacity:0; } to { opacity:1; } }
+}
+.still .flying { animation:none; }
+@media(prefers-reduced-motion:reduce) { .flying {animation:none;} }
+@media(max-width:900px) {
+  body[data-page="path"] { --inset:4vw; }
+  body[data-page="path"] main { padding-top:18px; max-width:600px; }
+  .trial-layout { grid-template-columns:1fr; }
+  .trial-foot { flex-wrap:wrap; }
+  #path .trail button { width:32px; height:32px; }
+  #path .trail::before { top:16px; }
+  #path .trail button small { letter-spacing:0; font-size:11px; }
+  #path { padding:12px; }
+  .score { font-size:13px; white-space:nowrap; }
+  .score b { display:block; }
+  .choices button { padding:10px 3px; }
+}

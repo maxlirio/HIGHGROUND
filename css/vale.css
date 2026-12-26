@@ -1,0 +1,50 @@
+/* Shared by the launcher and the field. The painting stays out of the simulation. */
+@font-face {
+  font-family: Cinzel;
+  src: url("../assets/ui/cinzel.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+:root {
+  --display: Cinzel, "Iowan Old Style", Palatino, Georgia, serif;
+  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --ink: #f8f1df;
+  --dim: #c6c9c3;
+  --edge: #a992614f;
+  --gold: #eac887;
+  --panel: #101b20f5;
+  --panel-fill: linear-gradient(140deg,#1b292cf7,#0c1419fa);
+  --gilt: linear-gradient(115deg,#b88c49,#f4d697 44%,#d3a558);
+  --landscape: url("../assets/ui/vale.webp");
+  --shade: linear-gradient(90deg,#060e13e8,#071117bd 26%,#0a151d7d 40%,#08101800 63%),
+           linear-gradient(0deg,#060c10bd,transparent 22%);
+  color-scheme: dark;
+}
+[data-land="march"] { --landscape:url("../assets/ui/march.webp"); }
+[data-land="ardennes"] { --landscape:url("../assets/ui/ardennes.webp"); }
+button, a, summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+:focus-visible { outline: 2px solid #ffe4a9; outline-offset: 3px; }
+.wordmark {
+  font: 600 clamp(36px, 4.45vw, 86px)/1.12 var(--display);
+  letter-spacing: .042em;
+  margin: 0;
+  text-align: center;
+  color: #f6e1b0;
+  background: linear-gradient(#fff9eb 16%, #ffebc6 53%, #d6ad66 85%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 3px 6px #0009);
+}
+.ornament { display:flex; gap:16px; color:var(--gold); align-items:center; justify-content:center; }
+.ornament::before, .ornament::after {
+  content:""; flex:1; height:1px; background:linear-gradient(to right,transparent,#d5b071ba);
+}
+.ornament::after { transform:rotate(180deg); }
+@media(max-width:740px) {
+  :root { --shade: linear-gradient(0deg,#060e13 1%,#060e13dd 45%,#060e1370 70%,#060e1312 98%); }
+  .wordmark { font-size:clamp(29px,9vw,53px); }
+}
+@media(forced-colors:active) {
+  .wordmark { -webkit-text-fill-color:currentColor; }
+}
