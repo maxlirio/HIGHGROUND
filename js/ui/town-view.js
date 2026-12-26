@@ -1,3 +1,4 @@
+import { fortress } from "../sim/fortress.js";
 // The same curtain geometry, castle renderer and town plan as a battle.
 // No army, simulation loop, or command handlers are installed here.
 import { castlePreview } from "../sim/castle.js";
@@ -44,10 +45,10 @@ function landscape(id,plan,world) {
     g.restore();
     trace(toft);g.fillStyle="#c4b57055";g.fill();
   }
-  for(const p of world.castles[0].parts)if(p.kind==="ditch") {
+  for(const p of world.castles[0].parts)if(p.kind==="ditch"||p.kind==="moat") {
     for(const r of p.rsegs) {
       g.beginPath();g.moveTo(r.x0,-r.y0);g.lineTo(r.x1,-r.y1);
-      for(const [mul,col] of [[1.45,"#b5a674"],[1,"#817459"],[.55,"#554933"]]) {
+      for(const [mul,col] of p.wet?[[1.3,"#897959"],[1,"#40656b"],[.6,"#638f92"]]:[[1.45,"#b5a674"],[1,"#817459"],[.55,"#554933"]]) {
         g.lineWidth=p.width*mul;g.strokeStyle=col;g.stroke();
       }
     }
@@ -60,7 +61,8 @@ function landscape(id,plan,world) {
     }
   }
   const gate=world.castles[0].gates[0];
-  trace([[0,0],[-gate.y,gate.x],[plan.lanes[0].pts[1][0],gate.x]]);
+  const inner=world.castles[0].gates.find(g=>g.ring==="inner");
+  trace([[0,0],...(inner?[[-inner.y,inner.x]]:[]),[-gate.y,gate.x],[plan.lanes[0].pts[1][0],gate.x]]);
   g.strokeStyle="#c6b287";g.lineWidth=5;g.stroke();
   for(let i=0;i<72000;i++){
     g.fillStyle=i%2?"#292a091f":"#ecd29a29";
@@ -128,15 +130,16 @@ export async function townDisplay() {
     scene.remove(castle.group);
     castle.group.traverse(o=>{if(o.isMesh){o.geometry.dispose();if(o.isInstancedMesh)o.dispose();}});
   }
-  function fort(type) {
-    if(style===type)return;
+  function fort(index,site) {
+    const layout=fortress(index,site), signature=JSON.stringify(layout);
+    if(style===signature)return;
     removeCastle();
-    world=castlePreview(type);
+    world=castlePreview(layout);
     castle=makeCastles(scene,world.map);
     const pos=floor.geometry.attributes.position;
     for(let i=0;i<pos.count;i++)pos.setZ(i,world.map.h(pos.getX(i),pos.getY(i)));
     pos.needsUpdate=true;floor.geometry.computeVertexNormals();
-    style=type;kitVersion=kitState.ver;
+    style=signature;kitVersion=kitState.ver;
     // Replace the procedural masonry once the detailed kit and textures arrive.
     clearTimeout(timer);
     let retries=0;
@@ -186,12 +189,13 @@ export async function townDisplay() {
       if(key!==current) {
         clear();
 
-        fort(castleType(site));
+        fort(index,site);
         const C=world.castles[0], plan=districtPlan(index,site,C.gates[0].x);
         floor.material.map?.dispose();floor.material.map=landscape(index,plan,world);
         floor.material.needsUpdate=true;
         const places=layout(index,plan);
-        canvas.dataset.castle=style;
+        canvas.dataset.castle=castleType(site);
+        canvas.dataset.fortress=C.name;
         canvas.dataset.rings=C.rings.length;
         canvas.dataset.buildings=plan.buildings.length;
         canvas.setAttribute("aria-label",site.name+" · "+C.name+" · "+plan.buildings.length+" town buildings");

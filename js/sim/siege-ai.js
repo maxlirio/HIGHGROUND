@@ -252,14 +252,15 @@ function assaultPlan(w, G, how, units) {
     }
     if (how !== "tower") {
       // One company per stretch, spreading out either side of the main attack.
-      const fronts = C.sections.filter(b => b.ring === tgt.ring && !b.waterSide && !b.ruin)
+      const fronts = C.sections.filter(b => b.ring === tgt.ring && !b.waterSide && !b.ruin && (!G.cfg.site?.layout?.moat || !SW.moatBefore(w,G,b)))
         .sort((a,b) => Math.hypot(a.x-tgt.x,a.y-tgt.y) - Math.hypot(b.x-tgt.x,b.y-tgt.y));
       for (const u of first) {
         const j = fronts.findIndex(b => {
           const g = SW.secGeom(G,b);
           return (u.ax-b.x)*g.nx + (u.ay-b.y)*g.ny > 0;
         });
-        send(u, "escalade", escPoint(j < 0 ? tgt : fronts.splice(j,1)[0], .5));
+        const stretch=j<0?tgt:fronts.splice(j,1)[0];
+        send(u, "escalade", escPoint(stretch,.5),G.cfg.town?{then:SW.secGeom(G,stretch).at(.5,-10)}:{});
       }
     }
     plan.main = { kind: "escalade", x: tgt.x, y: tgt.y };
@@ -475,8 +476,16 @@ function garrisonThink(w, G) {
   // threats: where are the enemy's stormers going?
   const threats = [];
   for (const q of SW.breaches(G, "outer")) { const p = SW.modPoint(G, q.b, q.k); let n = 0; for (const u of G.units[G.att]) if (u.members.length && Math.hypot(u.ax - p.x, u.ay - p.y) < 90) n += u.members.length; if (n) threats.push({ kind: "breach", p, in: SW.modPoint(G, q.b, q.k, -10), face: Math.atan2(SW.secGeom(G, q.b).ny, SW.secGeom(G, q.b).nx), n: n * 1.5 }); }
-  const gate = C.gates.find((g) => g.ring === "outer");
-  if (gate) { const q = SW.gateGeomOut(G, gate); let n = 0; for (const u of G.units[G.att]) if (u.members.length && Math.hypot(u.ax - q.x, u.ay - q.y) < 60) n += u.members.length; if (n) threats.push({ kind: "gate", p: q, in: { x: q.x - q.nx * 14, y: q.y - q.ny * 14 }, face: Math.atan2(q.ny, q.nx), n: n * (SW.gateDown(gate) ? 1.6 : 0.6) }); }
+  for(const gate of C.gates) {
+    if(gate.ring!=="outer"&&(!G.cfg.town||!now.attIn))continue;
+    const q=SW.gateGeomOut(G,gate);
+    // A quieter flank gives less warning. The reserve has to cross the ward.
+    const alarm=gate.entry==="side"?32:60;
+    let n=0;
+    for(const u of G.units[G.att])if(u.members.length&&Math.hypot(u.ax-q.x,u.ay-q.y)<alarm)n+=u.members.length;
+    if(n)threats.push({kind:"gate",p:q,in:{x:q.x-q.nx*14,y:q.y-q.ny*14},
+      face:Math.atan2(q.ny,q.nx),n:n*(SW.gateDown(gate)?1.6:.6)});
+  }
   for (const u of G.units[G.att]) if (u.members.length && SW.insideCastle(w, G, u.ax, u.ay) && !SW.inKeep(G, u.ax, u.ay)) threats.push({ kind: "lodged", p: { x: u.ax, y: u.ay }, in: { x: u.ax, y: u.ay }, n: u.members.length * 2.5, unit: u.id });
   for (const u of G.units[G.att]) if (u.members.length && u.esc && u.esc.phase !== "approach") { const p = { x: u.esc.px, y: u.esc.py }; threats.push({ kind: "ladders", p, in: { x: p.x - u.esc.nx * 6, y: p.y - u.esc.ny * 6 }, face: Math.atan2(u.esc.ny, u.esc.nx), n: u.members.length }); }
   if (!threats.length) return;

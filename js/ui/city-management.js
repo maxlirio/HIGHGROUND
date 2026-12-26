@@ -1,3 +1,4 @@
+import { survey } from "./fort-plan.js";
 // The city view exposes policies only. All work and construction belong to the server.
 import { WORKS, FOCUS, RES, output, settlement, SHIFT, shortages } from "../sim/kingdom.js";
 import { speciality } from "./atlas.js";
@@ -20,7 +21,7 @@ export function cityView(w,id,group,{choose,money,icon}) {
     if(group==="focus")return `<p class="hint">Every five minutes, ${c.name} sends these resources to your treasury, even while you’re away.</p>
       ${Object.entries(FOCUS).map(([key,name])=>option(key,c.focus,name,key==="mixed"?"+5 gold, grain and timber":"+20 "+({gold:"gold",grain:"grain",timber:"timber"})[key],`<span class="rates">${yields(output({...c,focus:key}))}</span>`)).join("")}`;
     const civil=group==="paths",plans=civil?PATHS:DEFENCES;
-    return `<p class="hint">${civil?"Choose what the town builds first. The builders alternate between development and defences.":"Choose how the garrison prepares. Your first upgrade follows this plan, then the builders alternate."}</p>
+    return `${civil?"":survey(id,site)}<p class="hint">${civil?"Choose what the town builds first. The builders alternate between development and defences.":"Choose how the garrison prepares. Your first upgrade follows this plan, then the builders alternate."}</p>
       ${Object.entries(plans).map(([key,plan])=>{
         const order=[...new Set(plan.order)].map(k=>WORKS[k][0]).join(" · ");
         return option(key,civil?c.path:c.defence,plan.name,order,`<span class="benefit">${plan.benefit}</span>`);

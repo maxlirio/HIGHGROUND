@@ -2,6 +2,7 @@
 // The last coordinate is the approach to the gate in sixteenths of a turn.
 import { placeBuilding } from "./economy.js";
 import { headcount } from "./siege-war.js";
+import { fortress } from "./fortress.js";
 const SITES=[
   [560,1240,6],[880,1680,9],[3360,2680,0],[2720,2720,5],[560,2640,15],[1640,2640,7],
   [3280,520,12],[2720,520,12],[1640,3480,9],[1800,2080,14],[1640,1040,1],[2200,1640,6],
@@ -16,7 +17,7 @@ export function townSiege(m) {
   if(kind!=="attack"&&kind!=="defend")throw Error("A siege requires a battle order.");
   // Put the expedition first so we can distinguish paid reinforcements from the town guard.
   return {name:s.name,castleName:s.name,names:m.names, town:s,
-    site:{x,y,facing:f*Math.PI/8},castle:castleType(s),
+    site:{x,y,facing:f*Math.PI/8,layout:fortress(m.target,s)},castle:castleType(s),
     playerSide:defend?"defend":"attack",season:"summer",weather:"clear",provision:s.provision,
     garrison:defend?[...m.own,...s.guards]:s.guards,besiegers:defend?m.enemy:m.own,
     train:defend?{ram:1,trebuchet:1,ladders:12}:{...m.train,ladders:12},
@@ -116,8 +117,18 @@ export function districtPlan(target,site,gateSide) {
 
 export function buildDistricts(w,G,m) {
   const C=G.castle, b=m.site.build, f=C.facing, cos=Math.cos(f),sin=Math.sin(f);
-  for(const wall of C.sections)wall.thickMul=(wall.thickMul||1)*(.49+.24*b.walls);
-  for(const gate of C.gates)gate.reinforcement=.6+.28*b.gate;
+  const planOfFort=G.cfg.site.layout;
+  for(const wall of C.sections) {
+    wall.weak=wall.ring==="outer" && wall.edge===planOfFort.weak;
+    wall.ground=planOfFort.ground;
+    wall.thickMul=(wall.thickMul||1)*(.49+.24*b.walls)*(wall.weak?.48:1);
+    if(wall.weak)wall.label+=" · old masonry";
+  }
+  for(const gate of C.gates) {
+    const side=gate.entry==="side", inner=gate.entry==="inner";
+    gate.reinforcement=(.6+.28*b.gate)*(side?.58:inner?.8:planOfFort.strength);
+    gate.label=side?"the flank gate":inner?"the inner gate":"the road gate";
+  }
   const gate=C.gates.find(g=>g.ring==="outer")||C.gates[0];
   const gateSide=gate?(gate.y-C.y)*cos-(gate.x-C.x)*sin:0;
   const plan=districtPlan(m.target,m.site,gateSide);

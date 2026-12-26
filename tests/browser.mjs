@@ -214,6 +214,7 @@ try {
     await page.locator("#q-spearmen").fill("96");
     await page.locator("#q-archers").fill("24");
     assert.match(await page.locator("#strength").innerText(),/120 soldiers/);
+    await visible(".k-survey svg");
     await capture("expedition");
     await page.locator("#back").click();
     await visible("#resume");
@@ -267,6 +268,8 @@ try {
     assert.equal(town.mode,"siege");
     assert.equal(town.town,"High Fell");
     await visible(".sg-control");
+    await visible(".sg-route-plan svg");
+    for(const act of ["road","side","sap","divide"])await visible(`[data-act=${act}]`);
     await visible("[data-act=blockade]");
     assert.ok(town.buildings.includes("town_hall"));
     assert.equal(Object.fromEntries(town.army).spearmen,96);

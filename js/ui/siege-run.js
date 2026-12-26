@@ -1,3 +1,4 @@
+import { sketch } from "./fort-plan.js";
 // The frame round a siege (?mode=siege): the siege bar (the day, the phase, both forces, the food), the phase tracker,
 // the clock ("let days pass": a day, five, until the breach / the mine / the engines / the works / they come — the
 // camp is busy on screen while the days run), the siege orders for your side, the castle's state (every stretch and
@@ -155,6 +156,17 @@ export function siegeUI(w, G, deps) {
   function act(kind, extra = {}) {
     const us = sel();
     switch (kind) {
+      case "crossing": {
+        const error=SW.siegeCommand(w,G,P,"build",{what:"fill",bid:extra.bid});
+        if(!error)G.ai[G.att].target=extra.bid;
+        return say(error,"Building a crossing at C");
+      }
+      case "divide": case "road": case "side": case "sap": case "inner": {
+        const point=SW.entryPoint(G,kind==="divide"?"road":kind);
+        const error=SW.siegeCommand(w,G,P,"assault",{how:kind,ids:ids(us)});
+        if(!error&&point)look(point.x,point.y,226);
+        return say(error,kind==="divide"?"Infantry attacking on two fronts":"Infantry moving on "+point?.b.label);
+      }
       case "assault": case "breach": case "gate": case "escalade": case "tower": {
         const how = kind === "assault" ? "all" : kind;
         return say(SW.siegeCommand(w, G, P, "assault", { how, ids: ids(us) }), us.length ? `${us.length} ${us.length === 1 ? "company goes" : "companies go"} in` : "The trumpets sound the assault");
@@ -265,12 +277,28 @@ export function siegeUI(w, G, deps) {
     const cnt = (k) => engs.filter((e) => e.kind === k), rdy = (k) => cnt(k).filter((e) => e.state === "ready").length;
     const mines = st.mines.filter((m) => m.known);
     const btn = (k, label, hint = "", dis = false, x = "") => `<button data-act="${k}" ${x} title="${hint}" ${dis ? "disabled" : ""}>${label}</button>`;
+    const survey=G.cfg.site?.layout, weak=C.sections.find(s=>s.weak);
+    const wet=survey?.moat&&weak&&SW.moatBefore(w,G,weak);
+    const filling=G.works.find(q=>q.kind==="fill"&&!q.done);
+    const approaches=survey&&me==="attack"&&!G.outcome&&weak?`<div class="sg-routes">
+      <div class="sg-route-plan">${sketch(survey)}<div>
+      <b>${survey.name}</b>
+      ${btn("road","A · Road gate","Send infantry down the causeway to cut through the gate")}
+      ${survey.side!=null?btn("side","B · Flank gate","Force the lighter gate on the far approach"):""}
+      ${wet?btn("crossing",filling?"Crossing "+Math.round(100*filling.prog)+"%":"C · Fill moat","Build a crossing to the old masonry",!!filling,`data-bid="${weak.id}"`):survey.ground==="earth"?btn("sap","C · Sap the wall","Pick through the old masonry on foot, then rush the opening"):
+        btn("bombard","C · Bombard","Aim the battery at the old masonry",!cnt("trebuchet").length,`data-bid="${weak.id}"`)}
+      ${survey.rings.length>1?btn("inner","◆ Inner gate","Order infantry already inside the outer wall to force the inner gate"):""}
+      </div></div>
+      ${survey.side!=null||(!wet&&survey.ground==="earth")?`<div class="sgp-row">${btn("divide","Split attack · A + "+(survey.side!=null?"B":"C"),"Divide two or more infantry companies between the approaches")}</div>`:""}
+      <div>${sel().length?"Selected companies":"All free infantry"} · Six men can work per entrance. ${wet?"Use a gate bridge or fill the moat before storming C.":survey.ground==="earth"?"Four climbers can cut the chains if they control the gate roof.":"Bedrock stops sappers. Aim stone shot at C."}</div>
+      ${(G.assault?.on?G.columns||[]:[]).map(a=>`<div class="sg-task">${cap(a.label)} · ${a.crew?a.crew+" at work":"Approaching"}<progress value="${1-a.left}" max="1"></progress></div>`).join("")}
+    </div>`:"";
     const hold=G.control;
     const control=G.cfg.town&&!G.outcome?`<div class="sg-control">
       <b>Courtyard · ${Math.min(SW.OCCUPY_SECONDS,Math.floor(hold?.elapsed||0))} / ${SW.OCCUPY_SECONDS}s</b>
       <span>${hold?.attackers||0} inside vs ${hold?.defenders||0} guards</span>
       <progress value="${hold?.elapsed||0}" max="${SW.OCCUPY_SECONDS}"></progress>
-      ${me==="attack"?"Get at least 8 fighters inside the walls. Outnumber the defenders for 10 seconds, or blockade the town.":"Break their lead inside the walls before the courtyard falls."}
+      ${me==="attack"?"Hold the innermost courtyard with 8 or more fighters and a majority for 10 seconds. Wall walks don’t count.":"Break their lead inside the walls before the courtyard falls."}
     </div>`:"";
     const clock = `<div class="sgp-sec"><div class="sgp-h">The clock <small>${dayStr(day)} · 1 real minute = 1½ days</small></div>
       <div class="sgp-row">${G.cfg.town&&me==="attack"?btn("blockade","Blockade","Maintain the investment until the garrison yields, help arrives or fighting starts",!!fight):""}${btn("w1", "Wait a day", "let a day pass: the engines work, the miners dig, the garrison eats", !!fight)}${btn("w5", "Wait 5 days", "", !!fight)}
@@ -305,7 +333,7 @@ export function siegeUI(w, G, deps) {
       ${st.barricades.length && me === "defend" ? `<div class="sgs-sub">Barricades</div>${st.barricades.filter((q) => q.state !== "gone").map((q) => `<div class="sgs-r"><span class="nm">${cap(q.label || "a breach")}</span><span class="st">${q.state === "up" ? `standing ${Math.round(q.hp * 100)}%` : q.state === "broken" ? "torn down" : `building ${Math.round(q.prog * 100)}% · ${q.status || ""}`}</span></div>`).join("")}` : ""}
       <div class="sgs-sub">The besiegers' train</div><div class="sgs-eng">${engLine || "none left"}</div></div>`;
     const tracker = `<div class="sg-track">${PHASES.map(([k, n], i) => `<span class="${i === phaseI ? "on" : i < phaseI ? "past" : ""}">${n}</span>`).join("")}</div>`;
-    const html = `<div class="sgp-top"><button class="sgp-fold" data-fold title="Fold the panel away">${open.fold ? "▸" : "▾"}</button><div class="lg-kicker">${me === "attack" ? "You besiege" : "You hold"} · ${dayStr(day)}</div>${tracker}</div>${control}${clock}
+    const html = `<div class="sgp-top"><button class="sgp-fold" data-fold title="Fold the panel away">${open.fold ? "▸" : "▾"}</button><div class="lg-kicker">${me === "attack" ? "You besiege" : "You hold"} · ${dayStr(day)}</div>${tracker}</div>${control}${approaches}${clock}
       <details class="sgp-d" ${open.orders ? "open" : ""} data-open="orders"><summary>Orders</summary>${orders}</details>
       <details class="sgp-d" ${open.status ? "open" : ""} data-open="status"><summary>The castle</summary>${status}</details>`;
     if (html === lastHtml) return; lastHtml = html;

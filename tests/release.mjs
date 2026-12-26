@@ -785,3 +785,105 @@ test("the school follows the captured town, without giving its former ruler cont
   assert.ok(output(w.cities[5]).horses>0);
   assert.ok(manage(w,2,{city:5,item:"research-stud"}));
 });
+
+import { fortress } from "../js/sim/fortress.js";
+import { sketch } from "../js/ui/fort-plan.js";
+import { siegeCommand, gateDown, entryPoint } from "../js/sim/siege-war.js";
+
+test("each town keeps its own survey in the council, in defence and on the march",()=>{
+  const towns=found(roster,0).cities;
+  for(const walls of [0,2]) {
+    const plans=new Set();
+    for(const [target,town] of towns.entries()) {
+      const site=settlement(town);
+      site.build={...site.build,walls};
+      const layout=fortress(target,site);
+      plans.add(JSON.stringify(layout.rings[0].pts));
+      const preview=castleApi.castlePreview(layout),c=preview.castles[0];
+      assert.equal(c.rings.length,walls===2?2:1);
+      assert.equal(c.gates.length,1+Number(layout.side!=null)+Number(walls===2));
+      const wallsBuilt=preview.buildings.filter(b=>b.edge!=null);
+      assert.ok(wallsBuilt.some(b=>b.edge===layout.weak));
+      assert.equal(wallsBuilt.length,layout.rings.reduce((s,r)=>s+r.pts.length+r.mids.length,0),"missing curtain in town "+target);
+      assert.doesNotMatch(sketch(layout),/undefined|NaN/);
+      for(const kind of ["attack","defend"]) {
+        const cfg=townSiege({target,site,kind,names:["A","B"],own:[],enemy:[],train:{}});
+        assert.deepEqual(cfg.site.layout,layout);
+      }
+    }
+    assert.equal(plans.size,36);
+  }
+});
+
+async function approachBattle(target,walls) {
+  const town=found(roster,0).cities[target], site=settlement(town);
+  site.build={...site.build,walls};
+  const next={kind:"attack",target,site,own:[["spearmen",80]],enemy:site.guards,train:{},names:["A","B"]};
+  const w=createWorld({map,terrain:TERRAIN,seed:1234});
+  w.obstacles=makeObstacles();loadVegetation(w.obstacles,map.vegetation);
+  w.features=featuresFromMapData(JSON.parse(await file("maps/vale/objects.json")),map.vegetation);
+  ensureSiege(w);w.systems.push(combatSystem,legendSystem,obstacleSystem,siegeSystem);
+  makeTown(w,0,820,800,[],{prebuilt:false});makeTown(w,1,3300,3250,[],{prebuilt:false});
+  const G=setupSiegeRun(w,townSiege(next),{PLAYER:0,places,castleApi});
+  buildDistricts(w,G,next);
+  for(let n=0;n<3;n++)step(w);
+  return {w,G,foot:G.units[G.att].filter(u=>u.arm==="spearmen")};
+}
+
+test("outer bailey, ladders and battlements never count as control of the inner court",async()=>{
+  const {w,G,foot}=await approachBattle(5,2), c=G.castle;
+  const ids=foot[0].members;
+  const p=entryPoint(G,"road");
+  for(const i of ids) {w.S.x[i]=p.x-p.nx*6;w.S.y[i]=p.y-p.ny*6;}
+  assert.equal(occupation(w,G).attackers,0);
+  for(const i of ids) {w.S.x[i]=c.x;w.S.y[i]=c.y;w.S.lvl[i]=1;}
+  assert.equal(occupation(w,G).attackers,0);
+  for(const i of ids)w.S.lvl[i]=0;
+  w.siege.climbH=new Map([[ids[0],4]]);
+  assert.equal(occupation(w,G).attackers,ids.length-1);
+});
+
+test("infantry can open each route and physically reach the court without ladders",async()=>{
+  for(const [target,walls,how] of [[1,0,"road"],[5,0,"side"],[2,0,"sap"],[5,2,"road"]]) {
+    const {w,G,foot}=await approachBattle(target,walls);
+    const p=entryPoint(G,how), ids=foot.map(u=>u.id);
+    assert.ok(p);
+    if(target===1)assert.equal(entryPoint(G,"sap"),null);
+    assert.equal(siegeCommand(w,G,G.att,"assault",{how,ids}),null);
+    for(let n=0;n<25;n++)step(w);
+    assert.equal(gateDown(entryPoint(G,"road").b),false);
+    assert.equal(w.siege.stats.breaches,0);
+    for(let n=0;n<3400&&!G.outcome;n++)step(w);
+    assert.equal(w.siege.stats.climbed,0);
+    if(how==="sap")assert.equal(p.b.mods[p.k],0);
+    else assert.ok(gateDown(p.b));
+    if(walls===2)assert.ok(gateDown(entryPoint(G,"inner").b));
+    if(how!=="road")assert.equal(gateDown(entryPoint(G,"road").b),false);
+    assert.ok(G.control.attackers>=8,how+" did not reach the courtyard");
+    assert.equal(G.outcome?.winner,G.att,how);
+  }
+});
+
+test("divided assault threatens both gates and refuses a lone company",async()=>{
+  const {w,G,foot}=await approachBattle(5,0);
+  assert.match(startAssault(w,G,"divide",[foot[0]]),/two infantry/);
+  assert.equal(G.assault,null);
+  assert.equal(startAssault(w,G,"divide",foot),null);
+  assert.deepEqual(foot.map(u=>u.entryOrder.p.b.entry),["road","side"]);
+  assert.equal(G.stats.assaults,1);
+  for(let n=0;n<1800&&!G.outcome;n++)step(w);
+  assert.equal(G.outcome?.winner,G.att);
+  assert.ok(gateDown(entryPoint(G,"side").b));
+});
+
+test("a wet court requires a crossing to sap its wall, with gate bridges still available",async()=>{
+  const {w,G,foot}=await approachBattle(8,0);
+  assert.ok(G.castle.real.parts.some(p=>p.kind==="moat"&&p.bridges.length===1));
+  assert.match(startAssault(w,G,"sap",foot),/moat/);
+  assert.equal(G.assault,null);
+  const b=entryPoint(G,"sap").b;
+  assert.equal(siegeCommand(w,G,G.att,"build",{what:"fill",bid:b.id}),null);
+  for(let n=0;n<1800&&!G.works.at(-1).done;n++)step(w);
+  assert.ok(G.fills.some(f=>f.bid===b.id));
+  assert.equal(startAssault(w,G,"sap",foot),null);
+});

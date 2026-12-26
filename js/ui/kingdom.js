@@ -1,3 +1,4 @@
+import { survey } from "./fort-plan.js";
 import { cityView } from "./city-management.js";
 import { speciality, war, income } from "./atlas.js";
 import { supplyRoutes } from "../sim/frontier.js";
@@ -83,8 +84,9 @@ function musterView(w,m,send) {
     <div class="k-caption">${opponent.flag?crest(opponent,30):icon("vale")}<h3>${esc(m.title)}</h3></div><p>${esc(m.brief)}</p>
     ${attack?`<p class="k-spoils">${speciality(w.cities[m.target].resource)} · First shipment on capture</p>`:""}
     <p class="hint">${esc(opponent.name)} · ${total(m.enemy)} ${attack?"guards":"enemies"} · ${m.enemy.map(([k,n])=>n+" "+KIT[k][0]).join(", ")}</p>
+    ${raid?"":survey(m.target,at)}
     <p class="hint">${raid?"Field battle · Plunder up to 120 gold, 65 grain and 65 timber.":
-      (b.walls===2?"Double walls":"Single wall")+" · Gate "+(1+b.gate)+" · "+at.provision+" days of food"+(attack?" · 12 ladders supplied. Hold the courtyard with 8 or more fighters and a local majority for 10 seconds.":` · ${total(at.guards)} local guards join you`)}</p>
+      (b.walls===2?"Double walls":"Single wall")+" · Gate "+(1+b.gate)+" · "+at.provision+" days of food"+(attack?" · 12 ladders supplied. Hold the innermost courtyard with 8+ fighters and a majority for 10 seconds.":` · ${total(at.guards)} local guards join you`)}</p>
     </div><div class="k-dispatch">
     <div class="k-caption"><h3>Expedition</h3><button data-all>Fill ranks</button><button data-clear>Clear</button></div>
     ${Object.entries(send.troops).filter(([k])=>w.army[k]).map(row).join("")}

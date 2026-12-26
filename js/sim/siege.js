@@ -1146,7 +1146,7 @@ function escaladeTick(w, u) {
       E.phase = "lodged"; u.ax = qx; u.ay = qy; u.path = null; u.hold = false;
       for (const i of u.members) if (insideOf(i)) S.busyT[i] = 0;
       const Tf = w.teams[f.team], goal = E.then || (Tf?.town ? { x: Tf.town.x, y: Tf.town.y } : { x: qx - E.nx * 60, y: qy - E.ny * 60 });
-      u.order = { kind: "assault", x: goal.x, y: goal.y, pace: "quick" }; u.path = [[goal.x, goal.y]]; u.pace = "quick";
+      u.order = { kind: w.siegeWar?.cfg.town && E.then ? "move" : "assault", x: goal.x, y: goal.y, pace: "quick" }; u.path = [[goal.x, goal.y]]; u.pace = "quick";
       w.events.push({ t: w.tick, kind: "escalade-lodged", team: u.team, unit: u.id, over: inN });
     }
   }

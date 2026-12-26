@@ -315,3 +315,9 @@ main:has(#kingdom:not([hidden]) .council) { width:min(1260px,100%); }
   .town-scene:has([data-tour]) .tour-tools { top:10px; bottom:auto; }
   .town-scene:has([data-tour]) .town-name { max-width:95%; }
 }
+
+.k-survey { display:grid; grid-template-columns:clamp(86px,26%,136px) minmax(0,1fr); gap:12px; align-items:center; padding:10px 14px 10px 8px; border:1px solid #ae905969; margin:10px 0; background:linear-gradient(118deg,#192e29,#142022); color:#e2d9c4; font:14px/1.4 var(--ui); }
+.k-survey svg { display:block; width:100%; }
+.k-survey b { color:#e6c483; font: bold 18px Georgia,serif; }
+.k-survey small { display:block; color:#efce97; font-size:12px; margin:3px 0 5px; }
+@media(max-width:540px){ .k-survey { font-size:13px; gap:7px; } }
