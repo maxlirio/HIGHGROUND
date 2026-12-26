@@ -1,3 +1,4 @@
+import { masonryAt } from "./masonry.js";
 import { LOW, heightOf, clearStance, takingPosition } from "./fieldcraft.js";
 // Missiles (docs/combat-research.md §9): point-mass ballistics with quadratic drag, lowest-trajectory
 // solutions tabulated per missile and height difference, area vs aimed dispersion, arrows resolved at
@@ -116,9 +117,9 @@ export function missileUnit(w, cs, u) {
       if (v.courier && w.couriers?.some((q) => q.unit === v.id && q.to === u.team)) continue; // (a courier with a letter for us: js/sim/couriers.js)
       const vx = v.fx ?? v.ax, vy = v.fy ?? v.ay, d = Math.hypot(vx - u.ax, vy - u.ay);
       if (!Number.isFinite(d)) continue;
-      const dh = w.map.h(u.ax, u.ay) + up - w.map.h(vx, vy);
+      const dh = w.map.h(u.ax, u.ay) + up - w.map.h(vx, vy) - elevation(w,v.members[0]);
       if (d > maxRange(key, dh) * 0.97 * windReach(w, (vx - u.ax) / (d || 1), (vy - u.ay) / (d || 1)) || d < 3) continue;
-      if (!w.map.los(u.ax, u.ay, 2.2 + up, vx, vy, heightOf(v.stance))) continue;
+      if (!w.map.los(u.ax, u.ay, 2.2 + up, vx, vy, heightOf(v.stance)+elevation(w,v.members[0]))) continue;
       if (!up && friendsNear(cs, u.team, vx, vy)) continue;
       const cav = ARM_BY_ID[S.arm[v.members[0]]].mounted && v.c?.phase === "charge";
       // the enemy's own bows, shooting at us, come before his foot standing out of the fight (the archery duel
@@ -176,7 +177,7 @@ function faceMark(w, u, tx, ty) {
 // setFireMode(w, u, mode, at) is the one entry point (at = { x, y } or { unit: id }).
 function clearShot(w,u,tgt) {
   const i=u.members[0], up=w.levelH && w.S.lvl[i] ? w.levelH(i) : 0;
-  return w.map.los(u.ax,u.ay,2.2+up,tgt.fx ?? tgt.ax,tgt.fy ?? tgt.ay,heightOf(tgt.stance));
+  return w.map.los(u.ax,u.ay,2.2+up,tgt.fx ?? tgt.ax,tgt.fy ?? tgt.ay,heightOf(tgt.stance)+elevation(w,tgt.members[0]));
 }
 export function setFireMode(w, u, mode, at = null) {
   if (!u || !ARM_BY_ID[w.S.arm[u.members[0]]]?.missile) return false;
@@ -206,11 +207,11 @@ function volleyUnit(w, cs, u, A, key, M) {
   let n = 0;
   for (const i of u.members) {
     if (!S.alive[i] || S.ammo[i] <= 0 || S.state[i] === S_FIGHT || S.state[i] === S_FLEE || S.state[i] === S_RALLY || S.status[i] >= ST_SHAKEN || S.posture[i]) continue;
-    let ax, ay;
-    if (tv) { const m = tv.members[(rng.next() * tv.members.length) | 0]; ax = S.x[m]; ay = S.y[m]; }
+    let ax, ay, m = -1;
+    if (tv) { m = tv.members[(rng.next() * tv.members.length) | 0]; ax = S.x[m]; ay = S.y[m]; }
     else { ax = tx + rng.normal(0, BAL.volleyArea); ay = ty + rng.normal(0, BAL.volleyArea); }
     if (Math.hypot(ax - S.x[i], ay - S.y[i]) > reach) continue;
-    if (fire(w, cs, i, key, ax, ay, 0, 0, -1)) { n++; S.nextShot[i] = t + period; }
+    if (fire(w, cs, i, key, ax, ay, 0, 0, -1, m)) { n++; S.nextShot[i] = t + period; }
   }
   c.nextVolley = t + period * rng.range(0.95, 1.05);
   if (n) w.events.push({ t: w.tick, kind: "volley", unit: u.id, x: tx, y: ty, n, next: c.nextVolley }); // (animation + sound: the block draws and looses together)
@@ -222,11 +223,70 @@ function friendsNear(cs, team, x, y) {
   return false;
 }
 
-export function fire(w, cs, i, key, ax, ay, avx, avy, tid = -1) {
+// The same parabola as battlefx. Test the dispersed shot, including any
+// intervening ring. A bow can trade speed for elevation within its draw limit.
+// A flat shot or an impossible lob ends at the first piece of stone instead.
+const elevation = (w,i) => i >= 0 ? (w.levelH?.(i) || w.siege?.climbH?.get(i) || 0) : 0;
+export function castleFlight(w, f, up, targetUp) {
+  const dx = f.x-f.x0, dy = f.y-f.y0, distance = Math.hypot(dx,dy);
+  if (distance < .01) return;
+  const h0 = f.h0 = w.map.h(f.x0,f.y0)+up+1.45;
+  const h1 = f.h1 = w.map.h(f.x,f.y)+targetUp+(f.burstHeight ?? (targetUp ? 1.1 : .05));
+  const diff = h1-h0, time = f.tI-f.t0;
+  f.R = distance; f.ux = dx/distance; f.uy = dy/distance;
+  const bow = ["longbow","heavybow","levybow"].includes(f.key);
+  const arc = f.apex = Math.max(.02, 9.81*time*time/8);
+  let required = arc, hit = 1;
+  for (const C of w.castles) {
+    const m = C._?.mas;
+    if (!m || Math.max(f.x0,f.x)<m.x0 || Math.max(f.y0,f.y)<m.y0) continue;
+    const steps = Math.ceil(distance/.4);
+    for (let k=1;k<=steps;k++) {
+      const u=k/steps, x=f.x0+dx*u, y=f.y0+dy*u;
+      let p = masonryAt(C,x,y)?.part;
+      // The ground grid leaves the middle of the gatehouse open for traffic.
+      // A raised portcullis clears the passage, never the chamber above it.
+      let passage = false;
+      if (!p) for (const g of C.gates) {
+        if (Math.abs(x-g.x)>g.w || Math.abs(y-g.y)>g.w) continue;
+        const c=Math.cos(g.rot), s=Math.sin(g.rot), b=(y-g.y)*c-(x-g.x)*s;
+        if (b<g.b0 || b>g.b1 || Math.abs((x-g.x)*c+(y-g.y)*s)>g.pw) continue;
+        const gate=w.buildings.find(a=>a.id===g.bid);
+        if (gate?.ruin) continue;
+        p=g; passage=!!(gate?.gateBroken || gate?.forcedOpen || gate && !gate.shut && !gate.portDown);
+        break;
+      }
+      if (!p) continue;
+      const base=w.map.h(x,y), floor=p.floors?.at(-1) ?? p.walkH ?? p.h;
+      if (!floor) continue;
+      const line=h0+diff*u, weight=4*u*(1-u), z=line+weight*arc;
+      if (passage && z<base+4) continue;
+      const top=base+floor+.95;
+      if (z>=top) continue;
+      hit=Math.min(hit,u);
+      required=Math.max(required,(top+.35-line)/Math.max(.0001,weight));
+    }
+  }
+  if (required>arc) {
+    const T=Math.sqrt(8*required/9.81), vz=diff/T+4.905*T;
+    if (bow && (diff+4*required)/distance <= 2.6 && Math.hypot(distance/T,vz)<=MISSILES[f.key].v0) {
+      f.apex=required; f.tI=f.t0+T;
+    } else {
+      f.blocked=true;
+      f.x=f.x0+dx*hit; f.y=f.y0+dy*hit; f.R*=hit;
+      f.h1=h0+diff*hit+4*arc*hit*(1-hit);
+      f.apex*=hit*hit; f.tI=f.t0+time*hit;
+    }
+  }
+  f.ang=Math.atan2(4*f.apex+h0-f.h1,f.R);
+}
+
+export function fire(w, cs, i, key, ax, ay, avx, avy, tid = -1, mark = tid) {
   const S = w.S, rng = w.rng, t = w.time, M = MISSILES[key], W = weather(w);
   const sx = S.x[i], sy = S.y[i];
   let R = Math.hypot(ax - sx, ay - sy);
-  const dh = w.map.h(sx, sy) - w.map.h(ax, ay) + (w.levelH ? (S.lvl[i] ? w.levelH(i) : 0) - (tid >= 0 && S.lvl[tid] ? w.levelH(tid) : 0) : 0); // (castle.js: from a wall-walk, at a man on one)
+  const up = elevation(w,i), targetUp = elevation(w,mark);
+  const dh = w.map.h(sx,sy)+up-w.map.h(ax,ay)-targetUp;
   // the wind along the shot carries it (the ballistic problem is solved as if the field were shorter or longer)
   const wr = windReach(w, (ax - sx) / (R || 1), (ay - sy) / (R || 1));
   let sol = solve(key, R / wr, dh); if (!sol) return false;
@@ -243,7 +303,8 @@ export function fire(w, cs, i, key, ax, ay, avx, avy, tid = -1) {
     const sd = (BAL.aimedSig[0] + (BAL.aimedSig[1] - BAL.aimedSig[0]) * clamp((skill - 0.2) / 0.7, 0, 1)) * Math.PI / 180 * disp;
     eLat = rng.normal(0, R * sd);
     eLong = rng.normal(0, R * sd) / Math.max(0.08, Math.tan(sol.ang)) * 0.5; // vertical error spread along the shallow path
-    eLong += 0.5 * BAL.standH / Math.max(0.05, Math.tan(sol.ang)); // aimed at the chest: the shaft would land beyond the feet
+    if (targetUp) eLong = rng.normal(0, R*sd);
+    else eLong += 0.5 * BAL.standH / Math.max(0.05, Math.tan(sol.ang)); // aimed at the chest: the shaft would land beyond the feet
   } else {
     const sk = 1.35 - 0.5 * clamp(skill, 0, 1); // DESIGN: σ 0.04·R is for experienced archers (skill ~0.7)
     eLong = rng.normal(0, BAL.sigLong * R * sk * disp); eLat = rng.normal(0, BAL.sigLat * R * sk * disp);
@@ -255,7 +316,9 @@ export function fire(w, cs, i, key, ax, ay, avx, avy, tid = -1) {
   if (w.wind) { const cross = -w.wind.x * uy + w.wind.y * ux, along = w.wind.x * ux + w.wind.y * uy; eLat += cross * 0.45 * (R / 200) ** 2; eLong += along * 0.35 * (R / 200) ** 2; }
   const lx = ax + ux * eLong - uy * eLat, ly = ay + uy * eLong + ux * eLat;
   const E = sol.E * (W.bowstring?.energyMul ?? 1) + (dh > 0 ? 0 : 0);
-  cs.flights.push({ tI: t + sol.t, x: lx, y: ly, ux, uy, ang: sol.ang, E, mode: M.mode, by: i, team: S.team[i], R, key, burstHeight, x0: sx, y0: sy, t0: t }); // (x0, y0, t0: launch point and time, for the renderer's arc)
+  const shot = { tI: t + sol.t, x: lx, y: ly, ux, uy, ang: sol.ang, E, mode: M.mode, by: i, team: S.team[i], R, key, burstHeight, x0: sx, y0: sy, t0: t };
+  if (w.castles?.length) castleFlight(w,shot,up,targetUp);
+  cs.flights.push(shot);
   return true;
 }
 
@@ -264,7 +327,7 @@ const nb = [];
 export function flightTick(w, cs) {
   const F = cs.flights; if (!F.length) return;
   const t = w.time; let j = 0;
-  for (let k = 0; k < F.length; k++) { const f = F[k]; if (f.tI <= t) land(w, cs, f); else F[j++] = f; }
+  for (let k = 0; k < F.length; k++) { const f = F[k]; if (f.tI <= t) { if (!f.blocked) land(w, cs, f); } else F[j++] = f; }
   F.length = j;
 }
 
@@ -288,7 +351,12 @@ function land(w, cs, f) {
     if (lat > r || along < -r || along > (mounted ? LshH : Lsh) + r) continue;
     const height = mounted ? BAL.horseH : S.posture[o] ? 0.3 :
       w.units.get(S.unit[o])?.stance === "prone" ? LOW : BAL.standH;
-    const above = f.burstHeight == null ? (along-r)*tanA : f.burstHeight + Math.max(0,along-r)*slope;
+    let above = f.burstHeight == null ? (along-r)*tanA : f.burstHeight + Math.max(0,along-r)*slope;
+    if (f.apex != null) {
+      const u = clamp(1-Math.max(0,along-r)/f.R,0,1);
+      above = f.h0+(f.h1-f.h0)*u+4*f.apex*u*(1-u)-w.map.h(S.x[o],S.y[o])-elevation(w,o);
+      if (above < -.1) continue;
+    }
     if (above > height) continue;
     // Larger distances back from the landing point are reached FIRST.
     if (along <= best || (f.x0 != null && (S.x[o]-f.x0)*f.ux + (S.y[o]-f.y0)*f.uy <= 0)) continue;

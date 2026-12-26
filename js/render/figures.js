@@ -784,8 +784,8 @@ export function makeFigures(scene, map, { cap = 4096, base = "", lod1At = LOD1_A
     for (const f of F) {
       if (flightsSeen.has(f)) continue; flightsSeen.add(f);
       const by = f.by, x0 = f.x0 ?? S.x[by], y0 = f.y0 ?? S.y[by], t0 = f.t0 ?? simNow;
-      const h0 = map.h(x0, y0) + 1.45, h1 = map.h(f.x, f.y) + (f.burstHeight ?? 0.05), R = Math.hypot(f.x - x0, f.y - y0);
-      const apex = Math.max(0.2, (R * Math.tan(f.ang) + (h1 - h0)) / 4);
+      const h0 = f.h0 ?? map.h(x0, y0) + 1.45, h1 = f.h1 ?? map.h(f.x, f.y) + (f.burstHeight ?? 0.05), R = Math.hypot(f.x - x0, f.y - y0);
+      const apex = f.apex ?? Math.max(0.2, (R * Math.tan(f.ang) + (h1 - h0)) / 4);
       const kind = kindOf(f.key);
       if (kind > 1) fx.flash(x0, h0 - 0.1, y0, kind > 2.5 ? 1.5 : 0.5);   // the gun going off, at the muzzle
       fx.flight(x0, h0, y0, t0, f.x, h1, f.y, f.tI, apex, kind); FIGSTAT.arrows++;
@@ -793,7 +793,7 @@ export function makeFigures(scene, map, { cap = 4096, base = "", lod1At = LOD1_A
     }
     // landed (the sim has resolved it): stick it where it went
     let j = 0;
-    for (const a of inAir) { if (a.tI > simNow) { inAir[j++] = a; continue; } if (!sawArrowEv) landFallback(w, a.f, a.bolt); }
+    for (const a of inAir) { if (a.tI > simNow) { inAir[j++] = a; continue; } if (!sawArrowEv && !a.f.blocked) landFallback(w, a.f, a.bolt); }
     inAir.length = j;
   }
   function stickIn(w, hit, on, f, bolt) {
@@ -1020,7 +1020,8 @@ export function makeFigures(scene, map, { cap = 4096, base = "", lod1At = LOD1_A
       if (!seen) { m.phase[i] = hash(i * 7919 + 1); m.hphase[i] = hash(i * 104729 + 3); m.yaw[i] = S.facing[i] + Math.PI / 2; m.busyPrev[i] = S.busyT[i]; m.naPrev[i] = S.nextAtk[i]; m.postPrev[i] = S.posture[i]; m.pclip[i] = -1; }
       const HF = F.idx.ride !== undefined && ok >= 1 ? (horses.get(HORSE_KEY(S, i)) || horses.get("horse_light")) : null;
       const mounted = !!HF && alive;
-      const fighting = st === S_FIGHT && alive;
+      const climbing = alive && w.siege?.climbH?.has(i);
+      const fighting = st === S_FIGHT && alive && !climbing;
       const still = alive && !mounted && !fighting && st !== S_FLEE && spd < 0.3;
       let lo = F.tools ? (laborKit(w, i, holdOf) || VILLAGER_KIT[villagerJob(w, i, w.units.get(S.unit[i]), convoyOut)]) : null;
       // -- a builder at the building (BUILD_LO above): to the nearest face of the work, square to it, the blow the stage
@@ -1116,6 +1117,8 @@ export function makeFigures(scene, map, { cap = 4096, base = "", lod1At = LOD1_A
             clip = m.couched[i] ? (now - m.lowerT[i] < 1.6 && F.idx.ride_lower !== undefined ? "ride_lower" : "ride_charge") : (F.idx.ride_gallop !== undefined ? "ride_gallop" : "ride_charge");
             if (clip === "ride_lower") { ci = F.idx.ride_lower; phase = Math.min(0.999, (now - m.lowerT[i]) / dur(F.meta[ci])); }
           } else clip = spd > 5 ? "ride_charge" : "ride";
+        } else if (climbing) {
+          clip = F.idx.climb !== undefined ? "climb" : "walk";
         } else if (fighting && F.combat) {
           clip = "guard";
           const fl = foeOK && (S.posture[foe] || S.state[foe] === S_DOWN) && foeD < 1.8;

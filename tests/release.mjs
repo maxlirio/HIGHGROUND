@@ -8,7 +8,7 @@ import { DISPOSITIONS } from "../js/sim/legend.js";
 import { rosterOf } from "../js/sim/eras.js";
 import { wireMapSelect } from "../js/ui/map-pick.js";
 import { loadMap } from "../js/sim/map.js";
-import { found, orders, lands, grow, muster, resolve, manage, recruit, upgradeWorld, output, settlement, SHIFT } from "../js/sim/kingdom.js";
+import { offer, found, orders, lands, grow, muster, resolve, manage, recruit, upgradeWorld, output, settlement, SHIFT } from "../js/sim/kingdom.js";
 import { canMarch, ROADS, approach, FREE, supplyRoutes, BONUS } from "../js/sim/frontier.js";
 import { project,preview } from "../js/sim/city.js";
 import { fordConfig, prepareLesson, missionConfig } from "../js/ui/mission-battle.js";
@@ -22,12 +22,12 @@ import { legendSystem } from "../js/sim/legend.js";
 import { makeVision, updateVision } from "../js/sim/vision.js";
 import { makeObstacles, loadVegetation, obstacleSystem } from "../js/sim/obstacles.js";
 import { featuresFromMapData } from "../js/sim/features.js";
-import { townSiege, buildDistricts, siegeReport } from "../js/sim/stronghold.js";
+import { districtPlan, townSiege, buildDistricts, siegeReport } from "../js/sim/stronghold.js";
 import { makeTown } from "../js/sim/economy.js";
 import * as castleApi from "../js/sim/castle.js";
 import { ensureSiege,siegeSystem } from "../js/sim/siege.js";
 import { setupSiegeRun } from "../js/ui/siege-run.js";
-import { end as endSiege, startWork, passDays, occupation } from "../js/sim/siege-war.js";
+import { startAssault, end as endSiege, startWork, passDays, occupation } from "../js/sim/siege-war.js";
 import { fixture, roster, session } from "./kingdom-fixture.mjs";
 
 const file = path => readFile(new URL("../" + path, import.meta.url));
@@ -260,7 +260,8 @@ import { trials, inspect, intercept, resolveTrial } from "../js/sim/trials.js";
 import { makeMap } from "../js/sim/map.js";
 import { addUnit, issueOrder } from "../js/sim/world.js";
 import { eligible, settle, inCover } from "../js/sim/fieldcraft.js";
-import { fire, flightTick, setFireMode } from "../js/sim/ballistics.js";
+import { buildMasonry } from "../js/sim/masonry.js";
+import { castleFlight, fire, flightTick, setFireMode } from "../js/sim/ballistics.js";
 import { commandBattle } from "../js/sim/commander-ai.js";
 
 test("six fieldcraft puzzles have eight unambiguous orders, including a skyline visible only when standing",()=>{
@@ -676,4 +677,111 @@ test("version 3 migration preserves reservations and refunds old three-resource 
   const copy=structuredClone(w);
   upgradeWorld(w,3000);
   assert.deepEqual(w,copy);
+});
+
+test("escalade crosses a dry cut in separate files and lifts each ladder at the wall",async()=>{
+  const town=found(roster,0).cities[5],site=settlement(town);
+  const next={kind:"attack",target:5,site,own:[["spearmen",80]],enemy:site.guards,train:{},names:["A","B"]};
+  const w=createWorld({map,terrain:TERRAIN,seed:1234});
+  w.obstacles=makeObstacles();loadVegetation(w.obstacles,map.vegetation);
+  w.features=featuresFromMapData(JSON.parse(await file("maps/vale/objects.json")),map.vegetation);
+  ensureSiege(w); w.systems.push(combatSystem,legendSystem,obstacleSystem,siegeSystem);
+  makeTown(w,0,820,800,[],{prebuilt:false});makeTown(w,1,3300,3250,[],{prebuilt:false});
+  const cfg=townSiege(next),G=setupSiegeRun(w,cfg,{PLAYER:0,places,castleApi});
+  buildDistricts(w,G,next);
+  for(let n=0;n<3;n++)step(w);
+  const units=G.units[G.att].filter(u=>u.arm==="spearmen");
+  assert.equal(startAssault(w,G,"escalade",units),null);
+  let raised=false,crossed=false,climbing=false;
+  for(let k=0;k<1400&&!G.outcome;k++){
+    step(w);
+    const seen=[];
+    for(const u of units)for(const l of u.esc?.lads||[]) {
+      for(const other of seen)assert.ok(Math.hypot(l.x-other.x,l.y-other.y)>=2.99);
+      seen.push(l);
+      if(l.lift!=null&&!l.up) {
+        const i=l.file[0];
+        assert.ok(Math.hypot(w.S.x[i]-l.fx,w.S.y[i]-l.fy)<1.3);
+        raised=true;
+      }
+      if(l.climber>=0&&w.siege.climbH?.get(l.climber)>2)climbing=true;
+    }
+    if(units.some(u=>u.members.some(i=>map.carved(w.S.x[i],w.S.y[i])>1)))crossed=true;
+    if(w.siege.stats.climbed>10&&units.every(u=>u.esc?.inside.size))break;
+  }
+  assert.ok(crossed&&raised&&climbing);
+  assert.ok(w.siege.stats.climbed>10);
+  for(const u of units)assert.ok(u.members.some(i=>w.levelH(i)>6));
+});
+
+test("a bow clears the parapet, a bolt strikes it, and a breach passes the bolt",()=>{
+  const w=castleApi.castlePreview("hill"),C=w.castles[0];
+  const p=C.parts.find(q=>q.kind==="curtain"&&q.y0===30);
+  assert.ok(p);
+  const b=w.buildings.find(b=>b.id===p.bid);
+  b.mods=new Float32Array(8).fill(100);
+  C._.mas=buildMasonry(w,C);
+  const shot=(key,start=0,end=0)=>{
+    // This line passes between the keep and the great hall.
+    const f={x0:-6,y0:90,x:-6,y:14,key,t0:0,tI:1.6};
+    castleFlight(w,f,start,end);
+    return f;
+  };
+  const arrow=shot("longbow"), bolt=shot("crossbow");
+  assert.ok(!arrow.blocked&&arrow.tI>1.6);
+  for(let y=32;y>28.5;y-=.1){
+    const u=(90-y)/76;
+    assert.ok(arrow.h0*(1-u)+arrow.h1*u+4*u*(1-u)*arrow.apex>p.walkH+.95);
+  }
+  assert.ok(bolt.blocked&&bolt.tI<1.6&&bolt.y>30);
+  const cs={flights:[bolt]};
+  w.time=2;flightTick(w,cs);assert.equal(cs.flights.length,0);
+  assert.equal(shot("longbow",13).h0,14.45);
+  assert.equal(shot("longbow",0,8).h1,9.1);
+  b.mods.fill(0);C._.mas=buildMasonry(w,C);
+  assert.ok(!shot("crossbow").blocked);
+});
+
+test("cities fund local technology, build landmarks and field the unlocked troops",()=>{
+  for(const [school,arm] of [["exchange","pikemen"],["forge","handgunners"],["stud","horsearchers"]]){
+    const w=found(roster,0),r=w.rulers[0],c=w.cities[1];
+    const act=key=>manage(w,0,{city:1,item:"research-"+key});
+    assert.ok(offer(c,arm).locked);
+    assert.ok(manage(w,1,{city:1,item:"research-"+school}));
+    r.stock.gold=0;assert.ok(act(school));assert.ok(!c.study);
+    for(const k of Object.keys(r.stock))r.stock[k]=1200;
+    const initial=districtPlan(1,c,0).buildings.length;
+    for(const [i,n] of [1,3,6].entries()){
+      c.build.hall=i+1;
+      assert.equal(act(school),null);
+      const cost=r.stock.gold;
+      assert.ok(act(school));assert.equal(r.stock.gold,cost);
+      grow(w,w.clock+n*SHIFT);
+      assert.equal(c.rank,i+1);
+      assert.ok(act(school==="stud"?"forge":"stud"));
+    }
+    assert.ok(districtPlan(1,c,0).buildings.length>=initial+6);
+    assert.equal(offer(c,arm).locked,"");
+    assert.equal(recruit(w,0,{city:1,item:arm},w.clock),null);
+    grow(w,w.clock+SHIFT);
+    assert.ok(r.army[arm]>0);
+    const attack=orders(w,0).find(q=>q.kind==="attack");
+    const m=muster(w,0,attack.key,"new-force",{troops:{[arm]:r.army[arm],spearmen:24}});
+    assert.ok(m.own.some(([k])=>k===arm));
+    assert.equal(settlement(c).school,school);
+  }
+});
+
+test("the school follows the captured town, without giving its former ruler control",()=>{
+  const w=found(roster,0);
+  assert.equal(manage(w,2,{city:5,item:"research-stud"}),null);
+  grow(w,SHIFT);
+  const target=orders(w,0).find(q=>q.target===5&&q.kind==="attack");
+  const mission=muster(w,0,target.key,"capture");
+  assert.equal(mission.site.school,"stud");
+  resolve(w,0,mission.key,0,[10,5]);
+  assert.equal(w.cities[5].owner,0);
+  assert.equal(w.cities[5].rank,1);
+  assert.ok(output(w.cities[5]).horses>0);
+  assert.ok(manage(w,2,{city:5,item:"research-stud"}));
 });

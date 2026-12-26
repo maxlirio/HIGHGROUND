@@ -32,7 +32,7 @@ function training(w,c,group) {
     const {name,locked,cost,batch,seconds}=offer(c,item);
     const missing=shortages(w.stock,cost);
     const reason=locked||(missing.length?"Need "+missing.map(k=>(cost[k]-w.stock[k])+" "+k).join(", "):"");
-    const own=w.army[item]??w.machines[item];
+    const own=w.army[item]??w.machines[item]??0;
     const action=group==="troops"?"Recruit":"Build";
     return `<div class="k-deal"><span><b>${batch>1?batch+" ":""}${name}</b>
       <small>${own+" ready · "+seconds+"s"+(MACHINES[item]?" · Includes "+MACHINES[item][6]+" crew":"")}</small>
@@ -106,12 +106,12 @@ export function council(el,signal,{login,signOut}) {
     const host=el.querySelector("[data-model]");
     if(!host)return;
     const id=Number(host.dataset.model);
-    const levels=pick?pick.site.build:w.cities[id].build;
+    const site=pick?pick.site:w.cities[id];
     try {
       loading??=import("./town-view.js").then(m=>m.townDisplay());
       display=await loading;
       if(signal.aborted||!host.isConnected)return;
-      display.mount(host,id,levels);
+      display.mount(host,id,site);
       host.querySelector(".model-load")?.remove();
     } catch(err) {
       if(!host.isConnected)return;
@@ -289,7 +289,7 @@ export function council(el,signal,{login,signOut}) {
       if(button.getAttribute("aria-pressed")==="true")return;
       return transact(tab==="army"?"recruit":"manage",{city:mine,item,sequence:w.sequence},next=>{
         const choice=FOCUS[item]||PATHS[item]?.name||DEFENCES[item]?.name||POLICY[item];
-        message=choice?"":KIT[item][0]+" added to the queue.";
+        message=item.startsWith("research-")?"Research funded in "+w.cities[mine].name+".":choice?"":KIT[item][0]+" added to the queue.";
         accept(next);
       });
     } else if("mission" in d)return begin(Number(d.mission));

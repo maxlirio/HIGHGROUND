@@ -70,3 +70,32 @@ export function preview(c,limit=4) {
   }
   return list;
 }
+
+// Each city supports one school. Its completed research and landmark stay
+// with the city on conquest. A funded project does not drain future income.
+export const SCHOOLS = {
+  exchange: { name:"Merchant republic", landmark:"Grand exchange", steps:[
+    ["Letters of credit","The counting house earns 18 extra gold each shift.",{gold:100,timber:60}],
+    ["Guild militia","Train pikemen. Twelve pikemen join the guard.",{gold:210,grain:80,timber:120}],
+    ["Royal mint","The great fair adds 32 more gold per shift. Troops cost 25% less gold.",{gold:380,timber:220,iron:12}]
+  ]},
+  forge: { name:"Ironworks", landmark:"Royal arsenal", steps:[
+    ["Blast furnace","Smelt 2 iron each shift. An iron town smelts 5.",{gold:120,timber:85}],
+    ["Counterweights","Build engines in half the time with 25% less timber.",{gold:240,timber:120,iron:12}],
+    ["Black powder","Train handgunners. Ten handgunners defend the arsenal.",{gold:420,timber:200,iron:30}]
+  ]},
+  stud: { name:"Horse lords", landmark:"Royal stud", steps:[
+    ["Stud book","Breed 1 horse each shift. A horse town breeds 3.",{gold:110,grain:100,timber:40}],
+    ["Light cavalry","Train hobelars. Mounted troops need half as many horses.",{gold:220,grain:140,horses:8}],
+    ["Mounted archery","Train horse archers. The stud supplies 12 more days of siege provisions.",{gold:390,grain:220,timber:120,horses:16}]
+  ]}
+};
+export const mastery=(c,key)=>c.school===key ? c.rank||0 : 0;
+export function research(c,key) {
+  if(!Object.hasOwn(SCHOOLS,key)||c.school && c.school!==key)return null;
+  const tier=mastery(c,key)+1, step=SCHOOLS[key].steps[tier-1];
+  if(!step)return null;
+  const [name,benefit,cost]=step;
+  return {name,benefit,cost,tier,need:[1,3,6][tier-1],
+    locked:c.study?"Research underway":c.build.hall<tier?"Town hall "+tier+" needed":""};
+}

@@ -140,6 +140,13 @@ const LAYOUTS = {
 export const CASTLE_LAYOUTS = Object.fromEntries(Object.entries(LAYOUTS).map(([k, v]) => [k, { name: v.name, note: v.note }]));
 
 // ─────────────────────────────────────────────────────────────── building a castle
+export function castlePreview(layout) {
+  const map = {x0:-320, y0:-320, x1:320, y1:320, h:()=>0, water:()=>0};
+  const w = {map, teams:[{},{}], buildings:[], features:[]};
+  castleFromLayout(w, layout, {x:0, y:0, facing:-Math.PI/2, preview:true});
+  return w;
+}
+
 export function castleFromLayout(w, layout, a3, a4) {
   const opt = typeof a3 === "number" ? { ...(a4 || {}), team: a3 } : { ...(a3 || {}) };
   const L = typeof layout === "string" ? LAYOUTS[layout] : layout; if (!L) throw new Error("castle layout? " + layout);
@@ -339,6 +346,7 @@ export function castleFromLayout(w, layout, a3, a4) {
   const M = w.map; C._.bbox = [Math.max(M.x0, bbx[0] - pad), Math.max(M.y0, bbx[1] - pad), Math.min(M.x1, bbx[2] + pad), Math.min(M.y1, bbx[3] + pad)];
   for (const p of C.parts) for (const q of p.rsegs || []) for (const [x, y] of [[q.x0, q.y0], [q.x1, q.y1]]) { const B = C._.bbox; B[0] = Math.max(M.x0, Math.min(B[0], x - 20)); B[1] = Math.max(M.y0, Math.min(B[1], y - 20)); B[2] = Math.min(M.x1, Math.max(B[2], x + 20)); B[3] = Math.min(M.y1, Math.max(B[3], y + 20)); } // (a moat led on to the river)
   carveCastle(w.map, C); // the ditches and moats dug into the land (js/sim/earthworks.js)
+  if (opt.preview) return C; // Geometry only, with no live battle systems.
   installHooks(w);
   syncBuildingFeatures(w);
   for (const Lk of C.links) prepLink(C, Lk);

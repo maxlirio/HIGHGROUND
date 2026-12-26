@@ -278,3 +278,34 @@ main:has(#kingdom:not([hidden]) .council) { width:min(1260px,100%); }
   .k-atlas .mode b { font-size:16px; }
   .k-atlas .mode { padding:10px 3px; }
 }
+
+/* Local research, alongside the city being developed. */
+.council .discover,.school header,.tuition { display:flex; align-items:center; gap:10px; }
+.council .discover { justify-content:space-between; padding:11px 14px; background:linear-gradient(100deg,#2c3e35,#15252a); text-align:left; }
+.discover span,.town-name strong { color:var(--gold); font-size:13px; }
+.school { --metal:#deb768; border:1px solid #b9b89547; background:#101e21; padding:14px 16px; margin-bottom:12px; }
+.school.forge { --metal:#ed9b70; }
+.school.stud { --metal:#90c4b5; }
+.school header { margin:-14px -16px 9px; padding:12px 16px; background:linear-gradient(100deg,#cfbc7b20,transparent); color:var(--metal); font:600 19px Georgia,serif; }
+.school header svg { width:32px; height:32px; }
+.school header span,.tuition>span:last-child { margin-left:auto; white-space:nowrap; font:13px var(--ui); }
+.school small { display:block; color:var(--dim); font:13px/1.4 var(--ui); margin-top:3px; }
+.school ol { list-style:none; margin:0; padding:0; }
+.school li { display:grid; grid-template-columns:28px 1fr; gap:10px; position:relative; padding:7px 0; color:#b6bdb7; }
+.school li:not(:last-child)::before { content:""; position:absolute; left:13px; top:34px; bottom:-7px; width:1px; background:#7e7d6385; }
+.school li>span { display:grid; place-items:center; width:27px; height:27px; border-radius:50%; border:1px solid #9e9b7a72; }
+.school li.current,.school-complete { color:var(--metal); }
+.school li.current>span { color:#101c1f; background:var(--metal); }
+.school li.learned { color:#b6d69b; }
+.school .k-money { font:13px var(--ui); display:inline-flex; vertical-align:middle; margin-right:5px; }
+.school .k-money svg { width:16px; height:16px; }
+.school progress { width:65%; accent-color:var(--metal); }
+.tuition { padding:12px 0; border-top:1px solid #b9b89533; gap:4px; flex-wrap:wrap; }
+.school button[data-item] { width:100%; color:var(--metal); border-color:#c6aa6f70; background:#283536; }
+.school button[disabled] { opacity:.7; }
+.policies>.k-choose:first-child { flex-wrap:wrap; }
+.policies>.k-choose:first-child button { min-width:max-content; }
+@media(min-width:941px) {
+  .researching .borough { position:sticky; top:10px; align-self:start; }
+  .researching .town-scene { min-height:clamp(350px,49vh,590px); }
+}

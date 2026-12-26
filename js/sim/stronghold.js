@@ -10,12 +10,13 @@ const SITES=[
   [860,540,10],[3100,900,13],[940,1060,8],[1660,1460,13],[2580,1500,7],[2020,1260,8],
   [1260,2900,7],[980,2580,7],[860,3060,15],[2260,2900,15],[3100,3060,5],[2900,1940,13]
 ];
+export const castleType = site => site.build.walls === 2 ? "concentric" : "hill";
 export function townSiege(m) {
   const {site:s,kind}=m, [x,y,f]=SITES[m.target], defend=kind!=="attack";
   if(kind!=="attack"&&kind!=="defend")throw Error("A siege requires a battle order.");
   // Put the expedition first so we can distinguish paid reinforcements from the town guard.
   return {name:s.name,castleName:s.name,names:m.names, town:s,
-    site:{x,y,facing:f*Math.PI/8},castle:s.build.walls===2?"concentric":"hill",
+    site:{x,y,facing:f*Math.PI/8},castle:castleType(s),
     playerSide:defend?"defend":"attack",season:"summer",weather:"clear",provision:s.provision,
     garrison:defend?[...m.own,...s.guards]:s.guards,besiegers:defend?m.enemy:m.own,
     train:defend?{ram:1,trebuchet:1,ladders:12}:{...m.train,ladders:12},
@@ -24,26 +25,19 @@ export function townSiege(m) {
 
 // Forward and lateral offsets leave the gate road, ditch, paths for rams and
 // the line between the battery and its target clear. Extra houses line lanes.
-export function buildDistricts(w,G,m) {
-  const C=G.castle, b=m.site.build, f=C.facing, cos=Math.cos(f),sin=Math.sin(f);
-  const raised=[];
-  // The civic and military quarters face opposite ways from town to town.
-  const mirror=(m.target%3===0?-1:1);
+// All coordinates are metres forward from the keep and to the side of
+// the gate road. The council and both sides in a siege consume this plan.
+export function districtPlan(target,site,gateSide) {
+  const b=site.build, buildings=[], mirror=target%3===0?-1:1;
   function plot(kind,forward,side,rotation=0) {
-    side*=mirror;
-    const x=C.x+cos*forward-sin*side,y=C.y+sin*forward+cos*side;
-    const house=placeBuilding(w,G.def,kind,x,y,f+rotation,true);
-    house.district=true;
-    raised.push(house);
+    buildings.push({kind,forward,side:side*mirror,rotation});
   }
-  for(const wall of C.sections) wall.thickMul=(wall.thickMul||1)*(.49+.24*b.walls);
-  for(const gate of C.gates)gate.reinforcement=.6+.28*b.gate;
   plot("town_hall",-16,-98);
   plot("barracks",14,99);
   if(b.barracks>=2)plot("archery_range",-15,102);
-  if(b.barracks>=3||m.site.resource==="horses")plot("stables",-46,103);
+  if(b.barracks>=3||site.resource==="horses")plot("stables",-46,103);
   if(b.workshop)plot("siege_workshop",48,106);
-  if(b.workshop>=2||m.site.resource==="iron")plot("blacksmith",72,106);
+  if(b.workshop>=2||site.resource==="iron")plot("blacksmith",72,106);
   if(b.market)plot("market",17,-99);
   if(b.market>=2)plot("weaver",44,-99);
   if(b.mill)plot("mill",-101,35);
@@ -53,12 +47,12 @@ export function buildDistricts(w,G,m) {
   plot("temple",-105,-71);
   // A single curtain has room for cottages along the inside of the ring road.
   if(b.walls<2)for(const flank of [-1,1])for(let n=0;n<6;n++)
-    plot("house",-46+17*n,flank*(68+(m.target+n)%3),Math.PI/2);
+    plot("house",-46+17*n,flank*(68+(target+n)%3),Math.PI/2);
   for(let n=0;n<5;n++)plot("house",-123,-51+n*15,.08*(n-2));
   for(const side of [-1,1]) {
     if(b.bows)plot("watchtower",89,side*55);
     if(b.bows>1)plot("watchtower",-85,side*69);
-    const homes=Math.min(14,7+2*b.hall+b.market+b.mill+(m.target%3));
+    const homes=Math.min(14,7+2*b.hall+b.market+b.mill+(target%3));
     for(let n=0;n<homes;n++) {
       const j=n%7,row=Math.floor(n/7);
       plot("house",-59+20*j+4*row,side*(124+row*15+(j%2)*2),side*Math.PI/2+(j%3-1)*.12);
@@ -69,14 +63,22 @@ export function buildDistricts(w,G,m) {
     if(b.market>=3)plot("house",78,side*140);
 
   }
-  G.districts=raised;
+  const {school,rank}=site;
+  if(rank) {
+    // Beyond the back street, clear of the ditch and the gate approach.
+    const stages={
+      forge:[["blacksmith","blacksmith"],["siege_workshop","lumber_camp"],["watchtower","watchtower"]],
+      stud:[["stables","granary"],["stables","stables"],["archery_range","barracks"]],
+      exchange:[["market","weaver"],["barracks","market"],["town_hall","temple"]]
+    }[school];
+    for(let k=0;k<rank;k++)for(const side of [-1,1])
+      plot(stages[k][side>0?1:0],-151,side*(40+28*k),side<0?0:Math.PI);
+  }
   // Paint the same lanes and garden plots used by the free-building campaign.
   const lanes=[],plots=[];
-  const xy=([u,v])=>[C.x+cos*u-sin*v,C.y+sin*u+cos*v];
+  const xy=([u,v])=>[u,v];
   const lane=(width,...pts)=>lanes.push({width,pts:pts.map(xy)});
   const box=(a,b,x,y)=>[[a,b],[x,b],[x,y],[a,y]].map(xy);
-  const gate=C.gates.find(g=>g.ring==="outer")||C.gates[0];
-  const gateSide=gate?(gate.y-C.y)*cos-(gate.x-C.x)*sin:0;
   const front=b.walls===2?91:65;
   lane(10,[front-18,gateSide],[front,gateSide],[148,0],[246,5],[370,-12]);
   for(const sign of [-1,1]){
@@ -97,6 +99,27 @@ export function buildDistricts(w,G,m) {
       plots.push({toft:box(u,S(87),u+29,S(106)),croft:box(u,S(66),u+29,S(77))});
     }
   }
+  if(rank)lane(8,[-104,55],[-136,55],[-136,-55],[-104,-55]);
+  if(rank>1)for(const s of [-1,1])lane(6,[-136,s*55],[-136,s*101],[-74,s*110]);
+  return {buildings,lanes,plots};
+}
+
+export function buildDistricts(w,G,m) {
+  const C=G.castle, b=m.site.build, f=C.facing, cos=Math.cos(f),sin=Math.sin(f);
+  for(const wall of C.sections)wall.thickMul=(wall.thickMul||1)*(.49+.24*b.walls);
+  for(const gate of C.gates)gate.reinforcement=.6+.28*b.gate;
+  const gate=C.gates.find(g=>g.ring==="outer")||C.gates[0];
+  const gateSide=gate?(gate.y-C.y)*cos-(gate.x-C.x)*sin:0;
+  const plan=districtPlan(m.target,m.site,gateSide);
+  const xy=([u,v])=>[C.x+cos*u-sin*v,C.y+sin*u+cos*v];
+  G.districts=plan.buildings.map(({kind,forward,side,rotation})=>{
+    const [x,y]=xy([forward,side]);
+    const house=placeBuilding(w,G.def,kind,x,y,f+rotation,true);
+    house.district=true;
+    return house;
+  });
+  const lanes=plan.lanes.map(({width,pts})=>({width,pts:pts.map(xy)}));
+  const plots=plan.plots.map(({toft,croft})=>({toft:toft.map(xy),croft:croft.map(xy)}));
   G.streets={id:"council",plan:{plots,lanes},built:new Set(plots.keys())};
   const remaining=Object.fromEntries(m.own);
   G.expedition=[];

@@ -1,9 +1,9 @@
 // The city view exposes policies only. All work and construction belong to the server.
-import { WORKS, FOCUS, RES, output, settlement, SHIFT } from "../sim/kingdom.js";
+import { WORKS, FOCUS, RES, output, settlement, SHIFT, shortages } from "../sim/kingdom.js";
 import { speciality } from "./atlas.js";
-import { PATHS, DEFENCES, POLICY, preview } from "../sim/city.js";
+import { PATHS, DEFENCES, POLICY, preview, SCHOOLS, research } from "../sim/city.js";
 
-export const groups={paths:"Development",defence:"Defences",focus:"Production"};
+export const groups={paths:"Development",tech:"Technology",defence:"Defences",focus:"Production"};
 export function cityView(w,id,group,{choose,money,icon}) {
   const c=w.cities[id],b=c.build,forecast=preview(c),site=settlement(c);
   const income=output(c);
@@ -16,6 +16,7 @@ export function cityView(w,id,group,{choose,money,icon}) {
     </button>`;
   }
   function settings() {
+    if(group==="tech")return technology(w,c,money);
     if(group==="focus")return `<p class="hint">Every five minutes, ${c.name} sends these resources to your treasury, even while you’re away.</p>
       ${Object.entries(FOCUS).map(([key,name])=>option(key,c.focus,name,key==="mixed"?"+5 gold, grain and timber":"+20 "+({gold:"gold",grain:"grain",timber:"timber"})[key],`<span class="rates">${yields(output({...c,focus:key}))}</span>`)).join("")}`;
     const civil=group==="paths",plans=civil?PATHS:DEFENCES;
@@ -28,17 +29,18 @@ export function cityView(w,id,group,{choose,money,icon}) {
   const facilities=group==="defence"?["walls","gate","bows","stores"]:["hall","market","mill","lumber","barracks","workshop"];
   const last=c.works.completed;
   const first=forecast[0];
-  return `<div class="civic">
+  return `<div class="civic ${group==="tech"?"researching":""}">
     <div class="borough">
       <div class="town-scene" data-model="${id}">
         <span class="model-load">Preparing ${c.name}…</span>
-        <div class="town-name"><small>${c.capital?"Capital":"Frontier town"} · Town hall ${b.hall}</small><h3>${c.name}</h3></div>
+        <div class="town-name"><small>${c.capital?"Capital":"Frontier town"} · Town hall ${b.hall}</small><h3>${c.name}</h3>${c.school?`<strong>${SCHOOLS[c.school].landmark} · ${c.rank||0}/3</strong>`:""}</div>
         <div class="tour-tools">
         ${[["turn","Rotate","↻"],["in","Zoom in","+"],["out","Zoom out","−"],["reset","Reset view",icon("view")]].map(([k,name,txt])=>`<button data-view-city="${k}" title="${name}" aria-label="${name}">${txt}</button>`).join("")}
         </div>
       </div>
       <div class="k-spoils">${speciality(c.resource)} included below</div>
       <div class="town-yields"><span>${FOCUS[c.focus]} · <time data-time="${w.clock+SHIFT}"></time></span>${yields(income)}</div>
+      ${group!=="tech"?`<button class="discover" data-group="tech">${c.study?"Researching "+research(c,c.school).name:c.school?SCHOOLS[c.school].name+" · "+c.rank+" of 3 discoveries":"Choose your city’s specialty"} <span>Technology ›</span></button>`:""}
       <div class="work-ledger">
         <div class="overline">${icon("vale")} Town works ${first?"<small>Automatic</small>":""}</div>
         ${first?`<div class="work-first"><strong>${WORKS[first.id][0]} · Level ${first.rank}</strong>
@@ -56,8 +58,32 @@ export function cityView(w,id,group,{choose,money,icon}) {
       ${group==="paths"?`<div class="overline">Building pace</div>${choose("data-item",POLICY,c.policy)}
       <p class="hint">Reinvest 10 gold and 10 timber from each shift to double construction speed. Changing plans keeps work in progress.</p>`:""}
       ${group==="defence"?`<div class="defence-summary"><b>${guards} guards · ${days} days of food</b><br>${site.guards[1][1]} archers · ${b.walls===2?"Double wall":"Single wall"} · Gate ${b.gate+1}</div>`:""}
-      <div class="overline">${group==="defence"?"Defences":"Buildings"}</div>
-      <div class="facility-grid">${facilities.map(k=>`<span title="${WORKS[k][1]}">${WORKS[k][0]} <b>${b[k]?"Lv "+b[k]:"—"}</b></span>`).join("")}</div>
+      ${group==="tech"?"":`<div class="overline">${group==="defence"?"Defences":"Buildings"}</div>
+      <div class="facility-grid">${facilities.map(k=>`<span title="${WORKS[k][1]}">${WORKS[k][0]} <b>${b[k]?"Lv "+b[k]:"—"}</b></span>`).join("")}</div>`}
     </aside>
   </div>`;
+}
+
+function technology(w,c,money) {
+  const cost=price=>Object.entries(price).map(([k,n])=>money(k,n)).join("");
+  const keys=c.school?[c.school]:Object.keys(SCHOOLS);
+  return `<p class="hint">${c.school?"Research continues while your builders work. The city keeps its discoveries if conquered.":"Choose one permanent specialty for this city. Each discovery adds buildings and unlocks a local advantage. You pay once per tier."}</p>
+    <div class="schools">${keys.map(key=>{
+      const school=SCHOOLS[key],job=research(c,key),need=job?shortages(w.stock,job.cost):[];
+      return `<article class="school ${key}"><header>${icon(({exchange:"vale",forge:"swords",stud:"campaign"})[key])}
+          <div><b>${school.name}</b><small>${school.landmark}</small></div><span>${c.rank||0} / 3</span></header>
+        <ol>${school.steps.map(([name,benefit,price],i)=>{
+          const learned=c.rank>i,active=job?.tier===i+1;
+          return `<li class="${learned?"learned":active?"current":""}"><span>${learned?"✓":i+1}</span><div>
+            <b>${name}</b><small>${benefit}</small>
+            ${active&&c.study?`<progress value="${job.need-c.study.left}" max="${job.need}"></progress> <time data-time="${w.clock+SHIFT*c.study.left}"></time>`:""}
+            ${!active&&!learned?`<small>Hall ${i+1} · ${cost(price)}</small>`:""}
+          </div></li>`;
+        }).join("")}</ol>
+        ${!job?'<div class="school-complete">All discoveries complete</div>':c.study?"":`
+        <div class="tuition">${cost(job.cost)}<span>${job.need*5} min</span></div>
+        <button data-item="research-${key}" ${job.locked||need.length?"disabled":""}>${job.locked||(c.school?"Research "+job.name:"Found "+school.landmark)}</button>
+        ${need.map(k=>`<button class="k-find" data-resource="${k}">Find ${job.cost[k]-w.stock[k]} ${k} ›</button>`).join("")}`}
+      </article>`;
+    }).join("")}</div>`;
 }

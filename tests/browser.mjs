@@ -148,7 +148,12 @@ try {
     await visible(".town-scene canvas[data-models]");
     assert.equal(await page.locator("#view,#hud,[data-mission],[data-march],a[href*=visit]").count(),0);
     assert.equal(await page.evaluate(()=>performance.getEntriesByType("resource").some(r=>r.name.endsWith("/js/main.js"))),false);
+    assert.equal(await page.locator(".town-scene canvas").getAttribute("data-rings"),"1");
     await capture("council");
+    await page.locator(".policies [data-group=tech]").click();
+    assert.equal(await page.locator(".school").count(),3);
+    await capture("technology");
+    await page.locator(".policies [data-group=paths]").click();
     await page.locator("[data-view-city=turn]").click();
     await page.locator("[data-item=crafts]").click();
     await visible("[data-item=crafts][aria-pressed=true]");

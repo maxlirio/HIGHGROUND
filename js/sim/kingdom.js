@@ -1,4 +1,4 @@
-import {civilise,preference,project,shifts,build} from "./city.js";
+import {civilise,preference,project,shifts,build,mastery,research} from "./city.js";
 import {approach,canMarch,neighbours,FREE,TOWNS,BONUS} from "./frontier.js";
 // One shared map. The host advances production from its clock and reserves an
 // expedition before issuing a battle ID. Only its owner can change the orders.
@@ -10,7 +10,11 @@ export const TROOPS = {
   archers:["Longbowmen",20,65,20,20,30],
   menatarms:["Men-at-arms",16,110,35,0,45],
   crossbow:["Crossbowmen",16,90,20,30,40],
-  knights:["Knights",8,150,50,0,60]
+  knights:["Knights",8,150,50,0,60],
+  pikemen:["Pikemen",24,78,32,30,32],
+  handgunners:["Handgunners",14,130,25,25,55],
+  hobelars:["Hobelars",14,95,42,0,38],
+  horsearchers:["Horse archers",12,140,48,25,50]
 };
 export const MACHINES = {
   ram:["Covered ram",1,65,0,65,45,14],
@@ -93,6 +97,9 @@ export function output(c) {
   if(c.resource)base[c.resource]+=BONUS[c.resource];
   if(c.path==="guilds")base.gold+=10;
   if(c.path==="farms")base.grain+=10;
+  if(mastery(c,"exchange"))base.gold+=c.rank===3?50:18;
+  if(mastery(c,"forge"))base.iron+=c.resource==="iron"?5:2;
+  if(mastery(c,"stud"))base.horses+=c.resource==="horses"?3:1;
   if(c.policy==="invest"&&project(c)){base.gold-=10;base.timber-=10;}
   return base;
 }
@@ -118,14 +125,19 @@ export function grow(w,now) {
     // Catch up a long absence in one iteration per completed project.
     while(left>0) {
       const job=project(c);
-      const n=job?Math.min(left,shifts(c,job)):left;
+      const n=Math.min(left,job?shifts(c,job):left,c.study?.left??left);
       credit(r,c,n);
       if(job)build(c,job,n);
+      if(c.study && (c.study.left-=n)===0) {
+        c.rank=c.study.tier;
+        delete c.study;
+      }
       left-=n;
     }
     while(c.queue.length && c.queue[0].end<=now) {
       const {item}=c.queue.shift();
-      (Object.hasOwn(TROOPS,item)?r.army:r.machines)[item]+=kit[item][1];
+      const stock=Object.hasOwn(TROOPS,item)?r.army:r.machines;
+      stock[item]=(stock[item]||0)+kit[item][1];
       changed=true;
     }
   }
@@ -145,10 +157,14 @@ export function offer(c,item) {
   const [name,batch,gold,grain,timber,time]=kit[item];
   const engine=Object.hasOwn(MACHINES,item), facility=engine?"workshop":"barracks";
   const rank=({trebuchet:2,siege_tower:2,crossbow:2,knights:3})[item]||1;
-  const seconds=Math.round(time*(c.path==="crafts" ? .75 : 1)/(1+.25*Math.max(0,c.build[facility]-1)));
-  const locked=c.build[facility]<rank?WORKS[facility][0]+" "+rank+" needed":c.queue.length>=4?"Queue full":"";
-  const iron=({menatarms:4,crossbow:2,knights:6,mangonel:3,trebuchet:8,siege_tower:5})[item]||0;
-  return {name,batch,seconds,locked,cost:{gold,grain,timber,iron,horses:item==="knights"?batch:0}};
+  const tools=engine&&mastery(c,"forge")>=2, fair=!engine&&mastery(c,"exchange")===3;
+  const unlock={pikemen:["exchange",2,"Guild militia"],handgunners:["forge",3,"Black powder"],
+    hobelars:["stud",2,"Light cavalry"],horsearchers:["stud",3,"Mounted archery"]}[item];
+  const seconds=Math.round(time*(tools ? .5 : 1)*(c.path==="crafts" ? .75 : 1)/(1+.25*Math.max(0,c.build[facility]-1)));
+  const locked=unlock&&mastery(c,unlock[0])<unlock[1]?unlock[2]+" needed":c.build[facility]<rank?WORKS[facility][0]+" "+rank+" needed":c.queue.length>=4?"Queue full":"";
+  const iron=({menatarms:4,crossbow:2,knights:6,handgunners:8,pikemen:2,horsearchers:2,mangonel:3,trebuchet:8,siege_tower:5})[item]||0;
+  const horses=["knights","hobelars","horsearchers"].includes(item)?Math.ceil(batch/(mastery(c,"stud")>=2?2:1)):0;
+  return {name,batch,seconds,locked,cost:{gold:fair?Math.ceil(gold*.75):gold,grain,timber:tools?Math.ceil(timber*.75):timber,iron,horses}};
 }
 export const shortages=(stock,cost)=>RES.filter(k=>cost[k]>stock[k]);
 function owned(w,p,city) {
@@ -157,7 +173,15 @@ function owned(w,p,city) {
 export function manage(w,p,{city,item}) {
   const c=owned(w,p,city);
   if(!c||typeof item!=="string")return "Select a town you own.";
-  if(Object.hasOwn(FOCUS,item))c.focus=item;
+  if(item.startsWith("research-")) {
+    const key=item.slice(9),job=research(c,key),stock=w.rulers[p].stock;
+    if(!job||job.locked)return job?.locked||"That research is unavailable here.";
+    const need=shortages(stock,job.cost);
+    if(need.length)return "Short by "+need.map(k=>(job.cost[k]-stock[k])+" "+k).join(", ")+".";
+    for(const [k,n] of Object.entries(job.cost))stock[k]-=n;
+    c.school=key;
+    c.study={tier:job.tier,left:job.need};
+  } else if(Object.hasOwn(FOCUS,item))c.focus=item;
   else if(!preference(c,item))return "Choose a development path, defence or production policy.";
   w.rulers[p].sequence++;
   return null;
@@ -178,10 +202,13 @@ export function recruit(w,p,{city,item},now) {
 
 export function garrison(c) {
   const b=c.build;
-  return [["spearmen",16+Math.floor(c.levy/5)+10*b.gate+(c.defence==="bastion"?12:0)],["archers",10+12*b.bows+(c.defence==="sentries"?8:0)],["menatarms",4+4*b.barracks]];
+  const guards=[["spearmen",16+Math.floor(c.levy/5)+10*b.gate+(c.defence==="bastion"?12:0)],["archers",10+12*b.bows+(c.defence==="sentries"?8:0)],["menatarms",4+4*b.barracks]];
+  if(mastery(c,"forge")===3)guards.push(["handgunners",10]);
+  if(mastery(c,"exchange")>=2)guards.push(["pikemen",12]);
+  return guards;
 }
 export function settlement(c) {
-  return {name:c.name,capital:c.capital,resource:c.resource,build:{...c.build},provision:10+9*c.build.stores+(c.defence==="larder"?10:0),guards:garrison(c)};
+  return {name:c.name,capital:c.capital,resource:c.resource,school:c.school,rank:c.rank||0,build:{...c.build},provision:10+(mastery(c,"stud")===3?12:0)+9*c.build.stores+(c.defence==="larder"?10:0),guards:garrison(c)};
 }
 export const FIELD_LIMIT=600;
 export const ENGINE_LIMIT=5;

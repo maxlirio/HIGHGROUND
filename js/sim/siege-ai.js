@@ -250,7 +250,18 @@ function assaultPlan(w, G, how, units) {
       const p = escPoint(tgt, 0.3); applyOrder(w, w.units.get(tw.unit), { kind: "advance", x: p.x, y: p.y });
       const party = first.shift(); if (party) { party.role = "towerParty"; party.towerFor = tw.id; party.towerAt = p; const g = SW.secGeom(G, tgt); issueOrder(w, [party.id], { kind: "move", x: p.x + g.nx * 30, y: p.y + g.ny * 30, pace: "quick" }); }
     }
-    if (how !== "tower") first.forEach((u, i) => { const p = escPoint(tgt, 0.55 + (i % 3) * 0.13); send(u, "escalade", p); });
+    if (how !== "tower") {
+      // One company per stretch, spreading out either side of the main attack.
+      const fronts = C.sections.filter(b => b.ring === tgt.ring && !b.waterSide && !b.ruin)
+        .sort((a,b) => Math.hypot(a.x-tgt.x,a.y-tgt.y) - Math.hypot(b.x-tgt.x,b.y-tgt.y));
+      for (const u of first) {
+        const j = fronts.findIndex(b => {
+          const g = SW.secGeom(G,b);
+          return (u.ax-b.x)*g.nx + (u.ay-b.y)*g.ny > 0;
+        });
+        send(u, "escalade", escPoint(j < 0 ? tgt : fronts.splice(j,1)[0], .5));
+      }
+    }
     plan.main = { kind: "escalade", x: tgt.x, y: tgt.y };
   }
   // the ram at the gate, with a company waiting to go in when the leaves give
