@@ -805,7 +805,13 @@ test("each town keeps its own survey in the council, in defence and on the march
       const wallsBuilt=preview.buildings.filter(b=>b.edge!=null);
       assert.ok(wallsBuilt.some(b=>b.edge===layout.weak));
       assert.equal(wallsBuilt.length,layout.rings.reduce((s,r)=>s+r.pts.length+r.mids.length,0),"missing curtain in town "+target);
-      assert.doesNotMatch(sketch(layout),/undefined|NaN/);
+      const svg=sketch(layout);
+      assert.doesNotMatch(svg,/undefined|NaN/);
+      for(const gate of c.gates) {
+        const role=preview.buildings.find(b=>b.id===gate.bid).entry;
+        const pin=svg.split(`data-entry="${role}" transform="translate(`)[1].split(")")[0].split(" ").map(Number);
+        assert.ok(Math.hypot(pin[0]-gate.x,pin[1]+gate.y)<1e-6,role+" mirrored in town "+target);
+      }
       for(const kind of ["attack","defend"]) {
         const cfg=townSiege({target,site,kind,names:["A","B"],own:[],enemy:[],train:{}});
         assert.deepEqual(cfg.site.layout,layout);

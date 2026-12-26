@@ -3,10 +3,12 @@ import { fortress } from "../sim/fortress.js";
 // Read the actual survey, in gate-road orientation. No hand-placed pins.
 const letters={road:"A",side:"B",sap:"C",inner:"◆"};
 export function sketch(plan) {
+  // From the besiegers looking up the gate road, castle local +x is left.
+  // Reflect the geometry and pin positions, keeping the lettering upright.
   const pins=[];
   function pin(x,y,role) {
     const ink=role==="sap"?"#ffac76":role==="inner"?"#98dbc9":"#ffdb8b";
-    pins.push(`<g transform="translate(${x} ${y})"><circle r="7.3" fill="#162225" stroke="${ink}" stroke-width="1.3"/>
+    pins.push(`<g data-entry="${role}" transform="translate(${-x} ${y})"><circle r="7.3" fill="#162225" stroke="${ink}" stroke-width="1.3"/>
       <text text-anchor="middle" y="3.2" fill="${ink}" font-family="Georgia,serif" font-size="10" font-weight="bold">${letters[role]}</text></g>`);
   }
   const walls=plan.rings.map(({pts,mids,towerR},i)=>{
@@ -29,9 +31,10 @@ export function sketch(plan) {
   const {x,y,w,d}=plan.keep;
   return `<svg viewBox="-67 -67 134 134" role="img" aria-label="${plan.name} with the road gate at the bottom">
     <circle r="62" fill="none" stroke="#c8b98955" stroke-dasharray="1 3"/>
+    <g transform="scale(-1 1)">
     ${plan.moat?`<polygon points="${plan.rings[0].pts.join(" ")}" stroke="#589ca9" fill="none" stroke-width="9" stroke-linejoin="round" transform="scale(1.21)"/>`:""}
     ${walls}<rect x="${x-w/2}" y="${y-d/2}" width="${w}" height="${d}" fill="#dcc799" stroke="#ded1ac" stroke-width="1.5"/>
-    ${pins.join("")}</svg>`;
+    </g>${pins.join("")}</svg>`;
 }
 export function survey(index,site) {
   const plan=fortress(index,site);
