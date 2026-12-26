@@ -278,20 +278,22 @@ export function siegeUI(w, G, deps) {
     const mines = st.mines.filter((m) => m.known);
     const btn = (k, label, hint = "", dis = false, x = "") => `<button data-act="${k}" ${x} title="${hint}" ${dis ? "disabled" : ""}>${label}</button>`;
     const survey=G.cfg.site?.layout, weak=C.sections.find(s=>s.weak);
+    const iron=C.gates.find(g=>g.iron&&!SW.gateDown(g));
+    const needRam=iron&&!rdy("ram");
     const wet=survey?.moat&&weak&&SW.moatBefore(w,G,weak);
     const filling=G.works.find(q=>q.kind==="fill"&&!q.done);
     const approaches=survey&&me==="attack"&&!G.outcome&&weak?`<div class="sg-routes">
       <div class="sg-route-plan">${sketch(survey)}<div>
       <b>${survey.name}</b>
-      ${btn("road","A · Road gate","Send infantry down the causeway to cut through the gate")}
+      ${btn("road",iron?needRam?"A · Iron gate":"A · Ram gate":"A · Road gate",iron?"Bring a ready ram or win the gate roof":"Send infantry down the causeway to cut through the gate",needRam)}
       ${survey.side!=null?btn("side","B · Flank gate","Force the lighter gate on the far approach"):""}
       ${wet?btn("crossing",filling?"Crossing "+Math.round(100*filling.prog)+"%":"C · Fill moat","Build a crossing to the old masonry",!!filling,`data-bid="${weak.id}"`):survey.ground==="earth"?btn("sap","C · Sap the wall","Pick through the old masonry on foot, then rush the opening"):
         btn("bombard","C · Bombard","Aim the battery at the old masonry",!cnt("trebuchet").length,`data-bid="${weak.id}"`)}
       ${survey.rings.length>1?btn("inner","◆ Inner gate","Order infantry already inside the outer wall to force the inner gate"):""}
       </div></div>
-      ${survey.side!=null||(!wet&&survey.ground==="earth")?`<div class="sgp-row">${btn("divide","Split attack · A + "+(survey.side!=null?"B":"C"),"Divide two or more infantry companies between the approaches")}</div>`:""}
-      <div>${sel().length?"Selected companies":"All free infantry"} · Six men can work per entrance. ${wet?"Use a gate bridge or fill the moat before storming C.":survey.ground==="earth"?"Four climbers can cut the chains if they control the gate roof.":"Bedrock stops sappers. Aim stone shot at C."}</div>
-      ${(G.assault?.on?G.columns||[]:[]).map(a=>`<div class="sg-task">${cap(a.label)} · ${a.crew?a.crew+" at work":"Approaching"}<progress value="${1-a.left}" max="1"></progress></div>`).join("")}
+      ${!needRam&&(survey.side!=null||(!wet&&survey.ground==="earth"))?`<div class="sgp-row">${btn("divide","Split attack · A + "+(survey.side!=null?"B":"C"),"Divide two or more infantry companies between the approaches")}</div>`:""}
+      <div>${sel().length?"Selected companies":"All free infantry"} · ${needRam?"A needs a ram or four climbers holding the gate roof.":"Six men can work per entrance."} ${wet?"Use a gate bridge or fill the moat before storming C.":survey.ground==="earth"?needRam?"Send sappers to C to open a breach.":"Four climbers can cut the chains if they control the gate roof.":"Bedrock stops sappers. Aim stone shot at C."}</div>
+      ${(G.assault?.on?G.columns||[]:[]).map(a=>`<div class="sg-task">${cap(a.label)} · ${a.status||(a.crew?a.crew+" at work":"Approaching")}<progress value="${1-a.left}" max="1"></progress></div>`).join("")}
     </div>`:"";
     const hold=G.control;
     const control=G.cfg.town&&!G.outcome?`<div class="sg-control">

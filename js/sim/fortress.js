@@ -2,13 +2,13 @@
 // Preserve each town's footprint and approaches across changes of ownership.
 const plans = [
   {name:"Four Corners", pts:[[-39,27],[39,27],[39,-29],[-39,-29]],
-    keep:[12,-12,20,18], side:1, ground:"earth", strength:1.3,
-    advice:"The road gate is braced. Split the watch between the two causeways."},
+    keep:[12,-12,20,18], side:1, ground:"earth", iron:true, strength:1.3,
+    advice:"The watch guards the main crossing. The flank gate has a wooden door."},
   {name:"The Spur", pts:[[-26,35],[26,35],[35,-8],[19,-32],[0,-43],[-32,-22]],
     keep:[-5,-13,18,22], side:5, ground:"rock", strength:.75,
     advice:"The narrow end sits on bedrock. Bring axes to the lighter road gate."},
   {name:"Crown Court", pts:[[-23,33],[23,33],[40,15],[40,-14],[22,-35],[-22,-35],[-40,-14],[-40,15]],
-    keep:[9,-14,21,18], ground:"earth", strength:1.4,
+    keep:[9,-14,21,18], ground:"earth", iron:true, strength:1.4,
     advice:"Short walls leave little room for ladders. Undermine the old masonry or bring a ram."},
   {name:"The Long Ward", pts:[[-24,41],[24,41],[29,-41],[-29,-41]],
     keep:[-6,-23,19,23], side:3, ground:"earth", strength:1.15,
@@ -64,6 +64,8 @@ export function fortress(index, site) {
   const hallX=index%6===4?21:index%6===3?14:16;
   const buildings=[{kind:"well",x:10*wing*k,y:6*k,r:1.2},
     {kind:v%2?"chapel":"hall",x:(hallX*wing+skew*.65)*k,y:-9*k,w:9*k,d:7*k}];
-  return {name:p.name,ground:p.ground,advice:p.advice,strength:p.strength,
+  // Every iron gate leaves an alternative for armies with no siege train.
+  const iron=!!p.iron||(gate===2&&(side!=null||p.ground==="earth"));
+  return {name:p.name,iron,ground:p.ground,advice:p.advice,strength:p.strength,
     moat,side,weak,rings,keep,buildings};
 }

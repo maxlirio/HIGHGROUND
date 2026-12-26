@@ -126,6 +126,7 @@ export function buildDistricts(w,G,m) {
   }
   for(const gate of C.gates) {
     const side=gate.entry==="side", inner=gate.entry==="inner";
+    gate.iron=gate.entry==="road"&&planOfFort.iron;
     gate.reinforcement=(.6+.28*b.gate)*(side?.58:inner?.8:planOfFort.strength);
     gate.label=side?"the flank gate":inner?"the inner gate":"the road gate";
   }

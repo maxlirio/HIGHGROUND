@@ -36,7 +36,7 @@ export function sketch(plan) {
 export function survey(index,site) {
   const plan=fortress(index,site);
   return `<div class="k-survey">${sketch(plan)}<div><b>${plan.name}</b>
-    <small>A · Road gate ${plan.side==null?"":" &ensp; B · Flank gate"} &ensp; C · Old wall</small>
-    ${plan.moat?"Water moat. Take a bridge or build a crossing first.":plan.advice} ${plan.ground==="earth"?"Foot soldiers can sap C.":"Only artillery can break C quickly."}
+    <small>A · ${plan.iron?"Iron":"Road"} gate ${plan.side==null?"":" &ensp; B · Flank gate"} &ensp; C · Old wall</small>
+    ${plan.iron?"Bring a ram for A or take the gatehouse from above.":""} ${plan.moat?"Water moat. Take a bridge or build a crossing first.":plan.advice} ${plan.ground==="earth"?"Foot soldiers can sap C.":"Only artillery can break C quickly."}
     ${plan.rings.length>1?"Pass the inner gate ◆ to take the court.":""}</div></div>`;
 }

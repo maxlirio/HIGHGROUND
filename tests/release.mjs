@@ -815,10 +815,10 @@ test("each town keeps its own survey in the council, in defence and on the march
   }
 });
 
-async function approachBattle(target,walls) {
+async function approachBattle(target,walls,train={}) {
   const town=found(roster,0).cities[target], site=settlement(town);
   site.build={...site.build,walls};
-  const next={kind:"attack",target,site,own:[["spearmen",80]],enemy:site.guards,train:{},names:["A","B"]};
+  const next={kind:"attack",target,site,own:[["spearmen",80]],enemy:site.guards,train,names:["A","B"]};
   const w=createWorld({map,terrain:TERRAIN,seed:1234});
   w.obstacles=makeObstacles();loadVegetation(w.obstacles,map.vegetation);
   w.features=featuresFromMapData(JSON.parse(await file("maps/vale/objects.json")),map.vegetation);
@@ -886,4 +886,20 @@ test("a wet court requires a crossing to sap its wall, with gate bridges still a
   for(let n=0;n<1800&&!G.works.at(-1).done;n++)step(w);
   assert.ok(G.fills.some(f=>f.bid===b.id));
   assert.equal(startAssault(w,G,"sap",foot),null);
+});
+
+test("the iron gate stops an axe rush but a paid ram opens the road for the infantry",async()=>{
+  const light=await approachBattle(2,0);
+  assert.match(startAssault(light.w,light.G,"road",light.foot),/iron gate/);
+  assert.equal(light.G.assault,null);
+  const {w,G,foot}=await approachBattle(2,0,{ram:1});
+  const gate=entryPoint(G,"road").b;
+  assert.equal(startAssault(w,G,"road",foot),null);
+  let hit=false;
+  for(let n=0;n<4300&&!G.outcome;n++){
+    step(w);
+    if(w.siege.engines.some(e=>e.battering&&e.tgt?.b===gate))hit=true;
+  }
+  assert.ok(hit&&gate.gateBroken);
+  assert.equal(G.outcome?.how,"taken");
 });

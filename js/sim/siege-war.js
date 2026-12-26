@@ -406,7 +406,15 @@ function placeHost(w, G, list, train) {
   for (let k = 0; k < (train.trebuchet || 0); k++) eng("trebuchet", tpos(180 + (k % 2) * 12, (k - (train.trebuchet - 1) / 2) * 26), "packed");
   for (let k = 0; k < (train.mangonel || 0); k++) eng("mangonel", tpos(100, (k % 2 ? 1 : -1) * (40 + 16 * Math.floor(k / 2))), "ready");
   for (let k = 0; k < (train.mantlet || 0); k++) eng("mantlet", tpos(92, (k - (train.mantlet - 1) / 2) * 5 + ((k % 2) ? 40 : -40) * 0), "ready");
-  for (let k = 0; k < (train.ram || 0); k++) eng("ram", at(300, 30 + k * 12), "packed");
+  // Campaign rams arrive assembled on the gate road. A heavy ram starting
+  // in the distant camp can otherwise take longer to arrive than a blockade.
+  const road=G.cfg.town&&C.gates.find(g=>g.ring==="outer");
+  for(let k=0;k<(train.ram||0);k++) {
+    if(!road) {eng("ram",at(300,30+k*12),"packed");continue;}
+    const q=gateGeomOut(G,road), d=68+k*18;
+    const ram=eng("ram",{x:q.x+d*q.nx,y:q.y+d*q.ny},"ready");
+    if(ram)ram.facing=ram.baseFacing=Math.atan2(-q.ny,-q.nx);
+  }
   for (let k = 0; k < (train.siege_tower || 0); k++) eng("siege_tower", at(300, -40 - k * 14), "packed");
   // the ram and the tower are framed up in the camp; the mangonels lay on the wall-walk (the men on it)
   for (const e of w.siege?.engines || []) {
@@ -904,7 +912,7 @@ const openEntry=p=>p.k===undefined?gateDown(p.b):p.b.ruin||p.b.mods[p.k]<=0;
 const readyFoot=u=>u.members.length&&!u.esc&&u.state!=="routing"&&!ARMS[u.arm].engine&&
   !ARMS[u.arm].mounted&&!ARMS[u.arm].missile&&!["miners","works","post"].includes(u.role);
 function columnOrder(w,u,p,through) {
-  const d=through?-9:p.k===undefined?5:3;
+  const d=through?-9:p.b.iron?32:p.k===undefined?5:3;
   const x=p.x+p.nx*d,y=p.y+p.ny*d;
   u.role="assault";
   u.entryOrder={p,through,x,y};
@@ -913,7 +921,6 @@ function columnOrder(w,u,p,through) {
 }
 function startColumn(w,G,p,units,second=null) {
   if(second) {
-    if(units.length<2)return "choose at least two infantry companies to divide the attack";
     // Draw up both parties together at first light. Once fighting, every
     // subsequent change of target is a march from the current position.
     const flank=units.splice(Math.ceil(units.length/2));
@@ -988,6 +995,11 @@ function columnsTick(w,G) {
     G.columns.push({label:"Cutting chains at "+gate.label,crew:attackers,left:(gate.gl+gate.gpc)/2});
   }
   for(const [b,{p,hands}] of work) {
+    if(b.iron) {
+      const ram=w.siege.engines.find(e=>e.kind==="ram"&&e.tgt?.b===b);
+      G.columns.push({label:b.label,status:ram?.status||"Waiting for ram",left:((b.gl??1)+(b.gpc??1))/2});
+      continue;
+    }
     const crew=Math.min(6,hands);
     let left;
     if(p.k===undefined) {
@@ -1020,6 +1032,12 @@ export function startAssault(w, G, how, units) {
     const party=(units||G.units[G.att]).filter(u=>readyFoot(u)&&
       (how!=="inner"||insideCastle(w,G,u.ax,u.ay)));
     if(!party.length)return how==="inner"?"bring infantry inside the outer walls first":"select foot soldiers for this approach";
+    if(second&&party.length<2)return "choose at least two infantry companies to divide the attack";
+    if(p.b.iron&&!openEntry(p)) {
+      const ram=w.siege.engines.find(e=>e.team===G.att&&e.kind==="ram"&&e.state==="ready"&&w.units.has(e.unit));
+      if(!ram)return "iron gate — bring a ready ram, take the gatehouse or attack another entrance";
+      applyOrder(w,w.units.get(ram.unit),{kind:"batter",x:p.x,y:p.y,bid:p.b.id});
+    }
     return startColumn(w,G,p,party,second);
   }
   if(G.cfg.site?.layout?.moat&&["all","escalade","tower"].includes(how)) {
