@@ -160,6 +160,7 @@ try {
     await visible(".town-scene canvas:not([data-models*=cathedral])");
     await page.locator(".policies [data-group=paths]").click();
     await page.locator("[data-view-city=turn]").click();
+    await capture("council-rotated");
     await page.locator("[data-item=crafts]").click();
     await visible("[data-item=crafts][aria-pressed=true]");
     await page.locator("[data-item=invest]").click();

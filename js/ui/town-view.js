@@ -116,8 +116,11 @@ export async function townDisplay() {
   light.shadow.normalBias=.09;light.shadow.bias=-.0002;
   const floor=new T.Mesh(new T.PlaneGeometry(512,512,320,320),new T.MeshStandardMaterial());
   floor.rotation.x=-Math.PI/2;floor.position.y=-.06;floor.receiveShadow=true;
+  const surround=new T.Mesh(new T.PlaneGeometry(1800,1800),new T.MeshStandardMaterial({color:0x7a8d50}));
+  surround.rotation.x=-Math.PI/2;surround.position.y=-6;
+  scene.add(surround);
   const town=new T.Group();
-  scene.add(floor,light,new T.HemisphereLight(0xfff9e6,0x9ba5ac,1.65),town);
+  scene.add(floor,light,new T.HemisphereLight(0xfff9e6,0x9ba5ac,2.12),town);
   scene.background=new T.Color(0x748351);
   let castle,world,style,timer,kitVersion;
   function removeCastle() {
@@ -130,7 +133,6 @@ export async function townDisplay() {
     removeCastle();
     world=castlePreview(type);
     castle=makeCastles(scene,world.map);
-    castle.sync(world);
     const pos=floor.geometry.attributes.position;
     for(let i=0;i<pos.count;i++)pos.setZ(i,world.map.h(pos.getX(i),pos.getY(i)));
     pos.needsUpdate=true;floor.geometry.computeVertexNormals();
@@ -141,7 +143,7 @@ export async function townDisplay() {
     function refresh() {
       if(disposed)return;
       if(kitVersion!==kitState.ver) {
-        castle.sync(world);kitVersion=kitState.ver;renderer.shadowMap.needsUpdate=true;
+        kitVersion=kitState.ver;renderer.shadowMap.needsUpdate=true;
       }
       draw();
       if(++retries<16)timer=setTimeout(refresh,Math.min(2400,200*retries));
@@ -155,9 +157,12 @@ export async function townDisplay() {
     const half=Math.max(107,156*h/w)/zoom;
     renderer.setSize(w,h,false);
     Object.assign(camera,{left:-half*w/h,right:half*w/h,top:half,bottom:-half});
-    const z=focus?-108:0;
-    camera.position.set(315*Math.sin(yaw),244,z+315*Math.cos(yaw));
-    camera.lookAt(0,2,z);camera.updateProjectionMatrix();
+    const z=focus?-165:0,x=focus?(id%3===0?32:-32):0;
+    camera.position.set(x+315*Math.sin(yaw),244,z+315*Math.cos(yaw));
+    camera.lookAt(x,2,z);camera.updateProjectionMatrix();
+    // The battle renderer fills instanced curtain matrices during LOD
+    // selection, after the kit has replaced its procedural placeholder.
+    if(castle)castle.update(world,{cam:camera,st:{tx:x,ty:-z,dist:400}},.3);
     renderer.render(scene,camera);
   }
   function clear(){for(const mesh of [...town.children]){town.remove(mesh);mesh.dispose();}}
@@ -175,8 +180,8 @@ export async function townDisplay() {
       const key=JSON.stringify([index,site.build,site.school,site.rank]);
       if(tour!==focus||id!==index) {
         focus=tour;id=index;
-        yaw=focus?2.92:.58;
-        zoom=focus?1.35:1;
+        yaw=focus?-.12:.58;
+        zoom=focus?1.48:1;
       }
       if(key!==current) {
         clear();
@@ -206,14 +211,14 @@ export async function townDisplay() {
       draw();
     },
     move(how){
-      if(how==="reset"){zoom=focus?1.35:1;yaw=focus?2.92:.58;}
+      if(how==="reset"){zoom=focus?1.48:1;yaw=focus?-.12:.58;}
       if(how==="in"||how==="out")zoom=Math.max(.9,Math.min(3,zoom+(how==="in" ? .25 : -.25)));
       if(how==="turn")yaw+=Math.PI/4;
       draw();
     },
     dispose(){
       disposed=true;clearTimeout(timer);removeCastle();observer.disconnect();clear();floor.material.map?.dispose();
-      floor.geometry.dispose();floor.material.dispose();light.shadow.dispose();
+      floor.geometry.dispose();floor.material.dispose();surround.geometry.dispose();surround.material.dispose();light.shadow.dispose();
       renderer.dispose();renderer.forceContextLoss();canvas.remove();
     }
   };
